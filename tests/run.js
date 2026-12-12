@@ -1,0 +1,405 @@
+'use strict';
+/* =========================================================
+ *  自動テスト（ブラウザ不要・追加インストール不要）
+ *    node tests/run.js            … ふつうのテスト（数秒）
+ *    node tests/run.js --full     … 問題数を増やしてくわしく
+ *    node tests/run.js --update   … 再現テストの基準を作り直す
+ *    node tests/run.js --show A   … 単元Aの例題と解説を表示（A〜Z・0A〜0L / all）
+ * ========================================================= */
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.join(__dirname, '..');
+const FILES = ['math', 'expr', 'units', 'drills', 'elem', 'elem2', 'grade', 'code', 'presets', 'steps'];
+const args = process.argv.slice(2);
+const FULL = args.includes('--full');
+const UPDATE = args.includes('--update');
+const SHOW = args.includes('--show') ? (args[args.indexOf('--show') + 1] || 'all') : null;
+const N = FULL ? 150 : 25;
+
+/* ---------- アプリのスクリプトを読み込む ---------- */
+const ctx = { console };
+vm.createContext(ctx);
+const src = FILES.map(f => fs.readFileSync(path.join(ROOT, 'js', f + '.js'), 'utf8')).join('\n;\n') +
+  '\n;Object.assign(this, { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, STEPS, stepState, stepExample });';
+vm.runInContext(src, ctx, { filename: 'app-scripts.js' });
+const { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, STEPS, stepState, stepExample } = ctx;
+
+/* ---------- 結果の記録 ---------- */
+const results = [];
+let current = null;
+function section(name) { current = { name, checks: 0, fails: [] }; results.push(current); }
+function check(ok, msg) { current.checks++; if (!ok) current.fails.push(msg); }
+const strip = (s) => String(s).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const BROKEN = /undefined|NaN|null|Infinity|\[object/;
+
+/** 決まった乱数で並べる小さな乱数（テスト用） */
+function lcg(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+function randomCfg(u, rnd) {
+  const c = {};
+  for (const o of u.opts) {
+    if (o.kind === 'multi') { let m = 0; while (!m) m = Math.floor(rnd() * (1 << o.choices.length)); c[o.key] = m; }
+    else if (o.kind === 'range' || o.kind === 'hidden') c[o.key] = o.min + Math.floor(rnd() * (o.max - o.min + 1));
+    else c[o.key] = rnd() < 0.5 ? 1 : 0;
+  }
+  return c;
+}
+
+/* ---------- 1. 問題の生成と自己採点（全単元 × レベル × 型） ---------- */
+section('問題の生成と自己採点');
+const simplify = (s) => s.replace(/\((\d+)\)/g, '$1').replace(/\^\((\d+)\)/g, '^$1');
+for (const u of UNITS) {
+  for (const lv of [1, 2, 3]) {
+    for (let t = 0; t < u.types[lv].length; t++) {
+      for (const int of [true, false]) {
+        const rnd = lcg(u.idx * 1000 + lv * 100 + t * 10 + (int ? 1 : 0));
+        let none = 0;
+        for (let s = 0; s < N; s++) {
+          const cfg = u.drill ? (s === 0 ? drillDefaults(u) : randomCfg(u, rnd)) : null;
+          const p = makeProblem(u.id, lv, t, cfg, [s, 7, 0], { int }, null);
+          const tag = `${u.id} LV${lv} 型${t} ${int ? '整数' : '一般'} #${s}`;
+          if (p.form === 'none') { none++; continue; }
+          const all = p.q + p.a + p.at + (p.steps || []).join('');
+          check(!BROKEN.test(all), `${tag}: 表示がこわれています → ${strip(p.q)} ⇒ ${strip(p.a)}`);
+          check(p.at && p.form, `${tag}: 採点用の答えがありません`);
+          for (const inp of [p.at, simplify(p.at)]) {
+            const g = gradeAnswer(p.at, inp, p.form);
+            check(g.ok, `${tag}: 正しい答え「${inp}」が不正解になります（${p.form}：${g.msg || ''}）`);
+          }
+        }
+        // 特化練習はきびしい条件の組み合わせで作れないことがあるので 1 割まで許す
+        const limit = u.drill ? Math.ceil(N * 0.1) : 0;
+        check(none <= limit, `${u.id} LV${lv} 型${t}: ${N}問中 ${none}問が作れませんでした`);
+      }
+    }
+  }
+}
+
+/* ---------- 1b. 項の数（数の個数）の指定 ---------- */
+section('項の数の指定');
+for (const u of UNITS.filter(x => x.terms)) {
+  for (const lv of [1, 2, 3]) for (let t = 0; t < u.types[lv].length; t++) {
+    if (u.terms.only && !u.terms.only.includes(`${lv}-${t}`)) continue;
+    for (let n = u.terms.min; n <= u.terms.max; n++) {
+      for (let s = 0; s < (FULL ? 60 : 15); s++) {
+        const p = makeProblem(u.id, lv, t, null, [s, 77], { int: true, n }, null);
+        const tag = `${u.id} LV${lv} ${u.types[lv][t]} ${n}${u.terms.unit} #${s}`;
+        check(p.form !== 'none', `${tag}: 問題が作れません`);
+        if (p.form === 'none') continue;
+        // 数と数の間の演算記号の数 ＝ n − 1
+        const ops = (p.q.match(/class="op"/g) || []).length;
+        const want = u.terms.opsOf ? u.terms.opsOf(n) : n - 1;
+        check(ops === want, `${tag}: 演算記号が${ops}個あります（${want}個のはず） → ${strip(p.q)}`);
+        check(gradeAnswer(p.at, p.at, p.form).ok && !BROKEN.test(p.q + p.at + p.steps.join('')), `${tag}: 答えか表示がおかしい → ${strip(p.q)} ⇒ ${p.at}`);
+      }
+    }
+  }
+}
+
+/* ---------- 2. 採点の判定（正解・不正解・おしい） ---------- */
+section('採点の判定');
+// [正しい答え, 入力, 形, 期待: ok / ng / close]
+const CASES = [
+  // 小学校：帯分数でも仮分数でもよい、あまりのあるわり算
+  ['(7)/(3)', '7/3', 'elem', 'ok'], ['(7)/(3)', '2と1/3', 'elem', 'ok'], ['(7)/(3)', '2と2/6', 'elem', 'close'], ['(7)/(3)', '14/6', 'elem', 'close'],
+  ['2.4', '2.4', 'elem', 'ok'], ['2.4', '2.5', 'elem', 'ng'],
+  ['83万', '83万', 'big', 'ok'], ['83万', '830000', 'big', 'ok'], ['3億5000万', '3億5000万', 'big', 'ok'], ['83万', '8300万', 'big', 'ng'],
+  ['2:3', '2：3', 'ratio', 'ok'], ['2:3', '4:6', 'ratio', 'close'], ['2:3', '3:2', 'ratio', 'ng'],
+  ['1,2,3,6', '1、2、3、6', 'set', 'ok'], ['1,2,3,6', '6,3,2,1', 'set', 'ok'], ['1,2,3,6', '1,2,3', 'set', 'ng'], ['12,24,36', '24,12,36', 'nums', 'ng'],
+  ['(2+1/3)', '2と1/3', 'mix', 'ok'], ['(2+1/3)', '7/3', 'mix', 'close'], ['(7)/(3)', '2と1/3', 'impf', 'close'],
+  ['0.75', '0.75', 'dec', 'ok'], ['0.75', '3/4', 'dec', 'close'], ['(3)/(4)', '0.75', 'fr', 'close'], ['(3)/(4)', '3/4', 'fr', 'ok'],
+  ['2.4 あまり 0.2', '2.4あまり0.2', 'rem', 'ok'], ['2.4 あまり 0.2', '2.4あまり2', 'rem', 'ng'],
+  ['9 あまり 4', '9あまり4', 'rem', 'ok'], ['9 あまり 4', '9 あまり 3', 'rem', 'ng'], ['9 あまり 4', '9', 'rem', 'ng'], ['12', '12', 'rem', 'ok'],
+  ['(17)/(4)', '17/4', 'num', 'ok'], ['(17)/(4)', '4.25', 'num', 'ok'], ['(17)/(4)', '34/8', 'num', 'close'],
+  ['−6', '-6', 'num', 'ok'], ['−6', '－６', 'num', 'ok'], ['−6', '6', 'num', 'ng'], ['−6', '', 'num', 'ng'],
+  ['−(16)/(5)', '-16/5', 'num', 'ok'], ['−(16)/(5)', '-(16)/(5)', 'num', 'ok'], ['−(16)/(5)', '-32/10', 'num', 'close'],
+  ['x=−9', '-9', 'num', 'ok'], ['x=−9', 'x=-9', 'num', 'ok'], ['x=−9', 'x=9', 'num', 'ng'],
+  ['x=−5，y=1', 'x=-5,y=1', 'num', 'ok'], ['x=−5，y=1', 'y=1、x=-5', 'num', 'ok'], ['x=−5，y=1', 'x=-5', 'num', 'ng'],
+  ['3a−6', '3a-6', 'poly', 'ok'], ['3a−6', '-6+3a', 'poly', 'ok'], ['3a−6', '2a+a-6', 'poly', 'close'], ['3a−6', '3a+6', 'poly', 'ng'],
+  ['x^(2)+6x−16', 'x²+6x−16', 'poly', 'ok'], ['x^(2)+6x−16', '(x-2)(x+8)', 'poly', 'close'],
+  ['−(2)/(3)y', '-2/3y', 'poly', 'ok'], ['−(2)/(3)y', '-2y/3', 'poly', 'ok'],
+  ['(8a−5)/(6)', '(8a-5)/6', 'poly', 'ok'], ['(8a−5)/(6)', '4/3a-5/6', 'poly', 'ok'],
+  ['(x−3)(x+8)', '(x+8)(x-3)', 'fact', 'ok'], ['(x−3)(x+8)', 'x^2+5x-24', 'fact', 'close'],
+  ['2(x+3)(x−3)', '2(x-3)(x+3)', 'fact', 'ok'], ['2(x+3)(x−3)', '(2x+6)(x-3)', 'fact', 'close'], ['(x+2)^(2)', '(x+2)(x+2)', 'fact', 'ok'],
+  ['5√(2)', '5√2', 'rad', 'ok'], ['5√(2)', '5ルート2', 'rad', 'ok'], ['5√(2)', '√50', 'rad', 'close'],
+  ['(8√(5))/(5)', '8√5/5', 'rad', 'ok'], ['(8√(5))/(5)', '8/√5', 'rad', 'close'],
+  ['x=±3', 'x=±3', 'rad', 'ok'], ['x=±3', 'x=3,-3', 'rad', 'ok'], ['x=±3', '3', 'rad', 'ng'],
+  ['x=(−3±√(14))/(5)', 'x=(-3±√14)/5', 'rad', 'ok'], ['x=(−3±√(14))/(5)', 'x=(-3+√14)/5,(-3-√14)/5', 'rad', 'ok'],
+  ['2^(2)×3×5', '2^2×3×5', 'prime', 'ok'], ['2^(2)×3×5', '2²×3×5', 'prime', 'ok'], ['2^(2)×3×5', '4×3×5', 'prime', 'close'], ['2^(2)×3×5', '60', 'prime', 'close'],
+  ['y=−(1)/(3)x−(5)/(3)', 'y=(-x-5)/3', 'expr', 'ok'], ['h=(2S)/(a)', 'h=2S/a', 'expr', 'ok'], ['h=(2S)/(a)', 'h=2a/S', 'expr', 'ng'],
+  ['(3)/(6)，(1)/(6)', '3/6, 1/6', 'raw', 'ok'], ['(3)/(6)，(1)/(6)', '1/2,1/6', 'raw', 'ng'],
+  ['3次式', '3', 'degree', 'ok'], ['3次式', '3次式', 'degree', 'ok'], ['3次式', '2', 'degree', 'ng'],
+];
+for (const [exp, inp, form, want] of CASES) {
+  const g = gradeAnswer(exp, inp, form);
+  const got = g.ok ? 'ok' : g.close ? 'close' : 'ng';
+  check(got === want, `正解「${exp}」に「${inp}」（${form}）→ ${got}（期待：${want}）${g.msg ? '：' + g.msg : ''}`);
+}
+
+/* ---------- 2b. まちがえたときのヒント ---------- */
+section('まちがいのヒントと入力の表示');
+// [正しい答え, 入力, 形, 単元, ヒントに含まれるべき言葉]
+const HINTS = [
+  ['−10', '10', 'num', 'A', '符号が逆'], ['x=7', 'x=-7', 'num', 'I', '移項'],
+  ['x=1，y=−1', 'x=-1,y=1', 'num', 'N', '符号'], ['x=2，y=5', 'x=5,y=2', 'num', 'N', '入れかわって'],
+  ['x=−8，−4', 'x=8,4', 'num', 'R', '解の符号が逆'], ['x=−4，−2', 'x=-4,2', 'num', 'R', '1つの符号'],
+  ['(3)/(4)', '4/3', 'num', 'B', '逆数'],
+  ['5x−3', '5x+3', 'poly', 'G', 'かっこの前が −'], ['x^(2)−14x+49', 'x^2+49', 'poly', 'O', '2ab'],
+  ['5x^(5)', '5x^6', 'poly', 'K', '指数'], ['6x^(2)', '5x^2', 'poly', 'K', '係数'],
+  ['(x−3)(x+8)', '(x+3)(x-8)', 'fact', 'P', 'かっこの中の符号'],
+];
+for (const [exp, inp, form, u, word] of HINTS) {
+  const g = gradeAnswer(exp, inp, form, { u, mis: [] });
+  check(!g.ok && (g.msg || '').includes(word), `正解「${exp}」に「${inp}」→ ヒント「${g.msg || 'なし'}」（「${word}」をふくむはず）`);
+}
+// 問題ごとのよくある間違い（通分・逆数・計算の順序・−a²）を入れると、そのヒントが出るか
+for (const u of UNITS) for (const lv of [1, 2, 3]) for (let t = 0; t < u.types[lv].length; t++) {
+  for (let s = 0; s < 6; s++) {
+    const p = makeProblem(u.id, lv, t, null, [s, 31], { int: true }, null);
+    if (p.form === 'none') continue;
+    for (const m of p.mis || []) {
+      const g = gradeAnswer(p.at, m.a, p.form, { u: u.id, mis: p.mis });
+      check(!g.ok && g.msg === m.msg, `${u.id} LV${lv} 型${t}: よくある間違い「${m.a}」に別のヒント「${g.msg}」`);
+    }
+    const pv = previewAnswer(p.at);
+    check(pv && pv.html && !BROKEN.test(pv.html), `${u.id} LV${lv} 型${t}: 答え「${p.at}」の読み取り表示ができません`);
+  }
+}
+
+/* ---------- 3. コードの往復（設定 → コード → 設定で同じ問題になるか） ---------- */
+section('コードの往復');
+const baseState = () => ({ counts: {}, types: {}, cfgs: {}, terms: {}, level: '1', intOnly: true, order: 'G', seed: 12345, rerolls: {}, retry: null });
+const slotsKey = (st) => JSON.stringify(buildSlots(st));
+{
+  const rnd = lcg(2024);
+  for (let k = 0; k < (FULL ? 400 : 120); k++) {
+    const st = baseState();
+    st.level = ['1', '2', '3', 'M'][Math.floor(rnd() * 4)];
+    st.intOnly = rnd() < 0.5; st.order = rnd() < 0.5 ? 'G' : 'S';
+    st.seed = 1 + Math.floor(rnd() * (36 ** 5 - 2));
+    let room = MAX_TOTAL;
+    for (const u of UNITS) {
+      if (rnd() > 0.25 || room <= 0) continue;
+      const n = Math.min(room, 1 + Math.floor(rnd() * 12)); room -= n;
+      st.counts[u.id] = n;
+      if (u.drill && rnd() < 0.7) st.cfgs[u.id] = randomCfg(u, rnd);
+      else if (!u.drill && rnd() < 0.5) { const m = Math.floor(rnd() * fullMask(u)) + 1; st.types[u.id] = m; }
+      if (u.terms && rnd() < 0.5) { (st.terms = st.terms || {})[u.id] = 1 + Math.floor(rnd() * ((1 << (u.terms.max - u.terms.min + 1)) - 1)); }
+    }
+    if (rnd() < 0.3) st.rerolls = { 0: 2, 3: 1 };
+    const code = toCode(st), back = fromCode(code);
+    check(!!back, `コード「${code}」が読み取れません`);
+    if (!back) continue;
+    check(toCode({ ...st, ...back }) === code, `コード「${code}」を読み直すと「${toCode({ ...st, ...back })}」になります`);
+    check(slotsKey({ ...st, ...back }) === slotsKey(st), `コード「${code}」から作り直すと問題の並びが変わります`);
+    // 再練習コード
+    const retry = buildSlots(st).slice(0, 12).flatMap(s => [s, s]);
+    if (retry.length) {
+      const rs = { ...baseState(), retry, seed: st.seed };
+      const rcode = toCode(rs), rback = fromCode(rcode);
+      check(rback && JSON.stringify(buildSlots({ ...rs, ...rback })) === JSON.stringify(buildSlots(rs)), `再練習コード「${rcode}」を読み直すと内容が変わります`);
+    }
+  }
+  // 版：コードに入り、読み直すと同じ版になる。版のないコード・これより新しい版のコードは受け付けない
+  const vc = toCode({ ...baseState(), counts: { A: 3 } });
+  check(new RegExp(`^1TG${RULE_VER.toString(36).toUpperCase()}-`).test(vc), `コードに版が入っていません：${vc}`);
+  check(fromCode(vc) && fromCode(vc).ver === RULE_VER, `コード「${vc}」の版が読めません`);
+  const nextVer = (RULE_VER + 1).toString(36).toUpperCase();
+  for (const bad of ['', 'abc', '1TG-A5-AAAAA', 'MTG-A3C3I3N3P3R3-K2Q9X', 'RTG-A1B2-K2Q9X', `1TG${nextVer}-A5-AAAAA`, '1TG1-$5-AAAAA', '1TG1-A0-AAAAA', '4TG1-A5-AAAAA'])
+    check(!fromCode(bad), `不正なコード「${bad}」を受け付けてしまいます`);
+}
+
+/* ---------- 3b. A/B版（同じ型の並びで数だけちがう） ---------- */
+section('A/B版');
+{
+  const rnd = lcg(77);
+  const pk = (p) => `${p.u}${p.l}-${p.slot.t}*${p.slot.n || 0}`;
+  for (let k = 0; k < (FULL ? 120 : 40); k++) {
+    const st = baseState();
+    st.level = ['1', '2', '3', 'M'][Math.floor(rnd() * 4)];
+    st.order = rnd() < 0.5 ? 'G' : 'S';
+    st.seed = 1 + Math.floor(rnd() * (36 ** 5 - 2));
+    let room = 16;
+    for (const u of UNITS) {
+      if (rnd() > 0.2 || room <= 0) continue;
+      const n = Math.min(room, 1 + Math.floor(rnd() * 6)); room -= n; st.counts[u.id] = n;
+      if (u.terms && rnd() < 0.4) (st.terms = st.terms || {})[u.id] = 1 + Math.floor(rnd() * ((1 << (u.terms.max - u.terms.min + 1)) - 1));
+    }
+    const A = buildProblems(st, 0);
+    for (const v of [1, 2, 3]) {
+      const code = toCode(st, v), back = fromCode(code), L = 'ABCD'[v];
+      check(code.endsWith('-' + L), `${L}版のコードに版の記号がありません：${code}`);
+      check(back && back.variant === v, `${L}版のコード「${code}」が読めません`);
+      if (!back) continue;
+      const V = buildProblems(st, v), R = buildProblems({ ...st, ...back });
+      check(V.map(pk).join() === A.map(pk).join(), `${code}：A版と型の並びがちがいます`);
+      check(V.map(p => p.q).join() === R.map(p => p.q).join(), `${code}：コードから作り直すと${L}版の問題が変わります`);
+      // 数を変えられない型（等式の変形の公式など、1通りしかない問題）は同じでよい
+      const oneWay = (p) => new Set([1, 2, 3, 4, 5, 6].map(sd => makeProblem(p.u, p.l, p.slot.t, p.slot.cfg, [sd, 5], { int: true, n: p.slot.n }, null).q)).size === 1;
+      const same = V.filter((p, i) => p.q === A[i].q && !oneWay(p)).length;
+      check(same === 0, `${code}：A版と同じ問題が${same}問あります`);
+    }
+  }
+  // 作り直し（↻）は版ごとに別々に記録される
+  const st = { ...baseState(), counts: { A: 5 }, rerolls: { 2: 1, '1:3': 2 } };
+  check(/~2\.1$/.test(toCode(st, 0)) && /-B~3\.2$/.test(toCode(st, 1)) && /-C$/.test(toCode(st, 2)),
+    `版ごとの作り直しがコードに正しく入りません：${toCode(st, 0)} / ${toCode(st, 1)} / ${toCode(st, 2)}`);
+  for (const bad of ['1TG1-A5-AAAAA-A', '1TG1-A5-AAAAA-K', '1TG1-A5-AAAAA-B-C']) check(!fromCode(bad), `不正なコード「${bad}」を受け付けてしまいます`);
+}
+
+/* ---------- 3b2. 作成ルールの版ごとの変更 ---------- */
+section('作成ルールの版');
+{
+  // 版2：A LV1「かっこなし」は、先頭が負の数か答えが負の数（版1のコードは以前のまま）
+  let v1pos = 0;
+  for (let s = 0; s < (FULL ? 600 : 200); s++) for (const n of [0, 2, 3, 4]) {
+    const p2 = makeProblem('A', 1, 2, null, [s, 7], { int: true, n, ver: 2 }, null);
+    check(/^−/.test(strip(p2.q)) || /^−/.test(p2.at), `版2の「かっこなし」に正の数だけの問題があります：${strip(p2.q)} ⇒ ${p2.at}`);
+    const p1 = makeProblem('A', 1, 2, null, [s, 7], { int: true, n, ver: 1 }, null);
+    if (!/^−/.test(strip(p1.q)) && !/^−/.test(p1.at)) v1pos++;
+  }
+  check(v1pos > 0, '版1の「かっこなし」が以前の作り方になっていません');
+  // 版3：A LV2「かっこなし」は、先頭が負の数か、途中・答えで負の数になる（版2までは以前のまま）
+  const runNeg = (q) => { const nums = strip(q).replace(/\s+/g, '').match(/[+−]?\d+/g).map(x => +x.replace('−', '-').replace('+', '')); let a = 0; return nums.some(x => (a += x) < 0); };
+  let v2pos = 0;
+  for (let s = 0; s < (FULL ? 600 : 200); s++) for (const n of [0, 3, 4, 5]) {
+    const p3 = makeProblem('A', 2, 1, null, [s, 7], { int: true, n, ver: 3 }, null);
+    check(runNeg(p3.q), `版3の LV2「かっこなし」に正の数だけで進む問題があります：${strip(p3.q)}`);
+    if (!runNeg(makeProblem('A', 2, 1, null, [s, 7], { int: true, n, ver: 2 }, null).q)) v2pos++;
+  }
+  check(v2pos > 0, '版2の LV2「かっこなし」が以前の作り方になっていません');
+}
+
+/* ---------- 3c. おすすめセット ---------- */
+section('おすすめセット');
+for (const pr of PRESETS) {
+  let st = null;
+  try { st = { ...baseState(), ...presetState(pr) }; } catch (e) { check(false, e.message); continue; }
+  const want = Object.values(pr.units).reduce((a, x) => a + (x.n || x), 0);
+  check(want <= MAX_TOTAL, `「${pr.name}」：${want}問は多すぎます`);
+  for (const seed of [11, 22, 33]) {
+    const ps = buildProblems({ ...st, seed });
+    check(ps.length === want && ps.every(p => p.form !== 'none'), `「${pr.name}」：問題が正しく作れません（${ps.length}/${want}問）`);
+    // 型をしぼったセットは、その型だけが出る
+    for (const [id, spec] of Object.entries(pr.units)) {
+      if (!spec.types) continue;
+      const u = UNIT_BY_ID[id];
+      check(ps.filter(p => p.u === id).every(p => spec.types.includes(u.types[p.l][p.slot.t])), `「${pr.name}」：選んでいない型が出ます`);
+    }
+  }
+  check(fromCode(toCode(st)) !== null, `「${pr.name}」：コードにできません`);
+}
+
+// 10枚まで：どの2枚も同じ並びにならず、コードを往復できる
+{
+  const st = { ...baseState(), counts: { A: 10, B: 10 }, seed: 777, ver: RULE_VER };
+  const sets = [...Array(10)].map((_, v) => buildProblems(st, v).map(p => strip(p.q)).join('|'));
+  check(new Set(sets).size === 10, '10枚の数ちがいプリントに同じものがあります');
+  for (let v = 1; v < 10; v++) { const c = fromCode(toCode(st, v)); check(c && c.variant === v, `${v + 1}枚目のコードを読めません`); }
+}
+
+/* ---------- 3d. ステップ学習 ---------- */
+section('ステップ学習');
+for (let ti = 0; ti < STEPS.length; ti++) {
+  const T = STEPS[ti];
+  T.steps.forEach((step, si) => {
+    const tag = `${T.topic} ステップ${si + 1}「${step.name}」`;
+    let st = null;
+    try { st = { ...baseState(), ...stepState(ti, si) }; } catch (e) { check(false, `${tag}：${e.message}`); return; }
+    check(!!step.tip, `${tag}：ポイントがありません`);
+    const want = Object.values(step.units).reduce((a, x) => a + (x.n || x), 0);
+    for (const seed of [5, 6]) {
+      const ps = buildProblems({ ...st, seed });
+      check(ps.length === want && ps.every(p => p.form !== 'none'), `${tag}：問題が正しく作れません`);
+      for (const [id, spec] of Object.entries(step.units)) {
+        if (!spec.types) continue;
+        const u = UNIT_BY_ID[id];
+        check(ps.filter(p => p.u === id).every(p => spec.types.includes(u.types[p.l][p.slot.t])), `${tag}：ほかの型が出ます`);
+      }
+    }
+    const ex = stepExample(ti, si);
+    check(ex && ex.q && ex.a && ex.steps.length > 0, `${tag}：例題に途中式がありません`);
+    check(fromCode(toCode(st)) !== null, `${tag}：コードにできません`);
+  });
+}
+// 版4：同符号・異符号の加法
+for (let sd = 0; sd < 100; sd++) for (const n of [0, 3]) {
+  const nums = (p) => strip(p.q).match(/[+−]\d+/g) || [];
+  const p3 = makeProblem('A', 1, 3, null, [sd, 3], { int: true, n, ver: 4 }, null), s3 = nums(p3).map(x => x[0]);
+  check(s3.length >= 2 && s3.every(x => x === s3[0]), `同符号の加法になっていません：${strip(p3.q)}`);
+  const p4 = makeProblem('A', 1, 4, null, [sd, 3], { int: true, n, ver: 4 }, null), s4 = nums(p4).map(x => x[0]);
+  check(s4.includes('+') && s4.includes('−') && p4.at !== '0', `異符号の加法になっていません：${strip(p4.q)} ⇒ ${p4.at}`);
+}
+// 版3以前のコードでは、新しい型は出ない
+check(!buildProblems({ ...baseState(), counts: { A: 40 }, ver: 3 }).some(p => p.slot.t >= 3), '版3のコードに版4の型が出ます');
+check(buildProblems({ ...baseState(), counts: { A: 40 }, ver: 4 }).some(p => p.slot.t >= 3), '版4のコードに新しい型が出ません');
+
+/* ---------- 4. 再現テスト（同じコードから同じプリントができるか） ----------
+ *  印刷したプリントのコードから同じ問題を作り直せることが前提なので、
+ *  問題の作り方を変えて結果が変わったら知らせる。意図した変更なら --update で基準を作り直す。
+ */
+section('同じコードで同じプリント（再現）');
+const SNAP_FILE = path.join(__dirname, 'snapshot.json');
+const SNAP_CODES = [
+  '1TG1-A5.B5.C5.D5-00001', '2FG1-E3.F3.G3.H3.I3.J3-0ABCD', '3TS1-K4.L4.M4.N4.O4.P4.Q4.R4-1Z2Y3',
+  'MFG1-A4.I4.N4.R4-ZZZZZ', '2TG1-A5_1N.S5.T5.U5.V5-0OW5E', 'MTG1-SA_F41101.V8_242301-2BLHF',
+  '1TG1-A6*6_7.J4*2.K4*2.Q4*4-3KQ1A', '2TG1-W5.X5.Y5.Z5-7KQ2P', 'RTG1-A10X2.N32.R21X3-5A41Y',
+  '2TG1-A5.B5.J5-7KQ2P-B', '3TS1-O4.P4.Q4-1Z2Y3-D~2.1',
+  '1TG1-AK*7_4-2JPPC', '1TG2-AK*7_4-2JPPC', '1TG2-A5.B5.C5.D5-00001',
+  'MTG2-A5.B5.C5.D5-J9084', 'MTG3-A5.B5.C5.D5-J9084', '2TG3-AK*6_G-3KQ1A',
+  '1TG3-AA-4STEP', '1TG4-AA-4STEP', '1TG4-AK_AO-4STEP',
+];
+const snapNow = {};
+for (const code of SNAP_CODES) {
+  const st = { ...baseState(), ...fromCode(code) };
+  snapNow[code] = buildProblems(st).map(p => `${p.u}${p.l}-${p.slot.t} ${strip(p.q)} ⇒ ${p.at}`);
+}
+// すべての単元 × レベル × 型 を 2問ずつ、作成ルールの版ごとに（版1はそのままの名前、版2以降は「 v2」などを付ける）
+for (let ver = 1; ver <= RULE_VER; ver++) {
+  for (const u of UNITS) for (const lv of [1, 2, 3]) for (let t = 0; t < u.types[lv].length; t++) {
+    snapNow[`${u.id} LV${lv} ${u.types[lv][t]}${ver > 1 ? ' v' + ver : ''}`] = [true, false].flatMap(int => [1, 2].map(s => {
+      const p = makeProblem(u.id, lv, t, null, [s, 99], { int, ver }, null);
+      return `${strip(p.q)} ⇒ ${p.at}`;
+    }));
+  }
+}
+if (UPDATE || !fs.existsSync(SNAP_FILE)) {
+  fs.writeFileSync(SNAP_FILE, JSON.stringify(snapNow, null, 1) + '\n');
+  console.log(`再現テストの基準を ${path.relative(ROOT, SNAP_FILE)} に書き出しました。`);
+} else {
+  const saved = JSON.parse(fs.readFileSync(SNAP_FILE, 'utf8'));
+  for (const key of Object.keys(snapNow)) {
+    const a = saved[key] || [], b = snapNow[key];
+    check(a.length === b.length, `${key}: 問題数が ${a.length} → ${b.length} に変わりました`);
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      check(a[i] === b[i], `${key} の ${i + 1}問目: 「${a[i]}」→「${b[i]}」に変わりました`);
+    }
+  }
+}
+
+/* ---------- 例題と解説の表示（確認用） ---------- */
+if (SHOW) {
+  console.log('\n===== 例題と解説 =====');
+  for (const u of UNITS) {
+    if (SHOW !== 'all' && SHOW.toUpperCase() !== u.id) continue;
+    for (const lv of [1, 2, 3]) for (let t = 0; t < u.types[lv].length; t++) {
+      const p = makeProblem(u.id, lv, t, null, [1, 2, 3], { int: true }, null);
+      console.log(`\n${u.id} LV${lv} ${u.types[lv][t]}｜${strip(p.q)} ⇒ ${strip(p.a)}   [${p.at}]`);
+      for (const s of p.steps || []) console.log('    ' + strip(s));
+    }
+  }
+}
+
+/* ---------- まとめ ---------- */
+console.log('');
+let failed = 0;
+for (const r of results) {
+  const mark = r.fails.length ? '✗' : '✓';
+  console.log(`${mark} ${r.name}：${r.checks - r.fails.length} / ${r.checks}`);
+  for (const f of r.fails.slice(0, 12)) console.log('    - ' + f);
+  if (r.fails.length > 12) console.log(`    …ほか ${r.fails.length - 12} 件`);
+  failed += r.fails.length;
+}
+console.log(failed ? `\n${failed} 件の失敗があります。` : '\nすべて成功しました。');
+process.exit(failed ? 1 : 0);

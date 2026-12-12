@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>計算プリントメーカー</title>
+  <link rel="stylesheet" href="css/style.css?v=2026121176">
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">±</span>
+      <div><b>計算プリントメーカー</b><small>小学校の計算〜中3「数と式」</small></div>
+    </div>
+    <div class="top-actions">
+      <button id="btnRetry" class="btn ghost" title="配ったプリントのコードと、まちがえた問題の番号から、同じ型の類題を作ります">↺ 類題<span class="lg">プリント</span></button>
+      <button id="btnShare" class="btn ghost" title="このプリントをそのまま開けるリンクをコピーします（ほかの先生と共有）">🔗 <span class="lg">共有</span>リンク</button>
+      <button id="btnPrint" class="btn primary">🖨 印刷<span class="lg">・PDF</span></button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="panel no-print" id="panel">
+      <div class="seg mode-tabs" id="modeTabs" role="tablist" aria-label="プリントの作り方">
+        <button data-m="step" role="tab">ステップ学習<small>段階を追って</small></button>
+        <button data-m="unit" role="tab">単元を選ぶ<small>自由に組み合わせ</small></button>
+        <button data-m="quick" role="tab">セット・保存<small>すぐ作る</small></button>
+      </div>
+      <section class="card step-card" data-mode="step">
+        <h2>ステップ学習</h2>
+        <p class="mini">苦手な生徒向け。小さな段階を1つずつ進めます</p>
+        <select id="stepTopic" aria-label="ステップ学習の内容"></select>
+        <ol class="ladder" id="ladder"></ol>
+        <div class="ladder-nav">
+          <button id="stepPrev" class="btn ghost small">◀ 前のステップ</button>
+          <button id="stepNext" class="btn ghost small">次のステップ ▶</button>
+        </div>
+      </section>
+
+      <section class="card" data-mode="quick">
+        <h2>おすすめセット・お気に入り</h2>
+        <label class="preset-row"><span class="mini">おすすめセット</span>
+          <select id="presetSel" aria-label="おすすめセット"></select></label>
+        <div class="fav-head">
+          <span>お気に入り</span>
+          <span><button id="btnFavShare" class="link" title="お気に入りをほかの先生と受け渡しします">共有</button>　<button id="btnFavSave" class="link" title="今のプリントをお気に入りに保存します">＋ 今のプリントを保存</button></span>
+        </div>
+        <div id="favs" class="favs"></div>
+      </section>
+
+      <section class="card" data-mode="unit">
+        <h2><span class="step">1</span>レベル</h2>
+        <div class="seg" id="levels">
+          <button data-lv="1">LV1<small>基本</small></button>
+          <button data-lv="2">LV2<small>標準</small></button>
+          <button data-lv="3">LV3<small>発展</small></button>
+          <button data-lv="M">MIX<small>混合</small></button>
+        </div>
+        <p class="hint" id="lvDesc"></p>
+        <label class="switch"><input type="checkbox" id="optInt"><span></span>方程式の答えは整数だけにする</label>
+        <p class="hint sub">一次方程式・比例式・連立方程式・二次方程式に使います。オフにすると、分数や√の答えも出ます。</p>
+      </section>
+      <section class="card units-card" data-mode="unit">
+        <h2><span class="step">2</span>単元と問題数</h2>
+        <div class="seg grade-tabs" id="gradeTabs" role="tablist">
+          <button data-g="6" role="tab">小学</button><button data-g="1" role="tab">中1</button><button data-g="2" role="tab">中2</button><button data-g="3" role="tab">中3</button><button data-g="0" role="tab">テーマ別</button>
+        </div>
+        <div class="ugroups" id="ugroups"></div>
+        <p class="hint" id="unitsHint"></p>
+        <ul class="units" id="units"></ul>
+        <div class="units-sticky">
+        <div class="units-foot">
+          <span>合計 <b id="total">0</b> 問 <small>（40問まで）</small></span>
+          <button id="btnClear" class="link">選択をすべて解除</button>
+        </div>
+        <div class="quick-row"><span class="mini" title="選んでいる単元に、問題数を均等に割り振ります">合計をそろえる</span>
+          <div class="quick" id="quick"><button data-n="10">10問</button><button data-n="20">20問</button><button data-n="30">30問</button><button data-n="40">40問</button></div>
+        </div>
+        </div>
+      </section>
+
+
+      <section class="card">
+        <h2><span class="step" data-unit-only>3</span>用紙と印刷の形</h2>
+        <div class="row2">
+          <div><span class="mini">1ページの列</span>
+            <div class="seg small" id="optCols"><button data-v="1">1列</button><button data-v="2">2列</button></div></div>
+          <div><span class="mini">計算を書くスペース</span>
+            <div class="seg small" id="optSpace"><button data-v="d" title="答えを書く欄だけ。1枚に30問（2列）">答えだけ</button><button data-v="s" title="2列で1枚に20問">せまい</button><button data-v="m">ふつう</button><button data-v="l">広い</button></div></div>
+        </div>
+        <div><span class="mini">問題の並び</span>
+          <div class="seg small" id="optOrder"><button data-v="G">単元ごと</button><button data-v="S">ばらばら</button></div></div>
+        <div><span class="mini">数ちがいプリント <small>同じ型の並びで数だけを変えたプリントを、まとめて作ります（席どなり・再テスト用）</small></span>
+          <div class="seg small" id="optVariants"><button data-v="1">なし</button><button data-v="2">A・B</button><button data-v="3">A〜C</button><button data-v="4">A〜D</button><button data-v="5">5枚</button><button data-v="10">10枚</button></div></div>
+        <label class="switch"><input type="checkbox" id="optScore"><span></span>点数らんを入れる</label>
+        <label class="switch" id="optTipRow"><input type="checkbox" id="optTip"><span></span>例題とポイントを入れる<small>（ステップ学習のとき）</small></label>
+        <p class="hint" id="pageInfo"></p>
+      </section>
+    </aside>
+
+    <main class="preview" id="preview">
+      <div class="pv-toolbar no-print">
+        <div class="seg tabs" id="viewTabs">
+          <button data-set="q">問題<small id="cntQ"></small></button>
+          <button data-set="a">解答<small id="cntA"></small></button>
+          <button data-set="e">解説<small id="cntE"></small></button>
+          <button data-set="p" class="ptab">✎ 画面で解く<small id="cntP"></small></button>
+        </div>
+        <label class="switch compact sheet-only" title="問題用紙に答えを赤字で表示します（先生の採点用。印刷にも出ます）"><input type="checkbox" id="optAns"><span></span>答えを赤字で表示</label>
+        <div class="grow"></div>
+        <div class="code-chip" title="プリントの下にも印刷されます。このコードがあれば、同じプリントや類題をいつでも作れます">コード <b id="codeText"></b><button id="btnCopyCode" class="icon" aria-label="コードをコピー">⧉</button></div>
+        <button id="btnNew" class="btn accent" title="同じ条件のまま、数字を変えた問題に作り直します">🎲 別の問題にする</button>
+      </div>
+      <div class="banner no-print" id="retryBanner" hidden>
+        <span><span id="retryKind">類題プリント</span>を表示しています（<b id="retryInfo"></b>）</span>
+        <button id="btnExitRetry" class="link">ふつうの作成に戻る</button>
+      </div>
+      <p class="pv-hint no-print sheet-only">気に入らない問題は、マウスを合わせて <b>↻</b> を押すと、その1問だけ作り直せます。</p>
+      <div class="sets" id="sets"></div>
+    </main>
+  </div>
+
+  <dialog id="dlgRetry" class="dlg">
+    <form method="dialog" id="formRetry">
+      <h3>類題プリントを作る</h3>
+      <p class="hint">配ったプリントの下に印刷されている<b>コード</b>と、生徒がまちがえた<b>問題の番号</b>を入れてください。同じ単元・同じ型の新しい問題を作ります。</p>
+      <label class="field-row">コード<input type="text" id="rCode" placeholder="例：1TG1-A5.B5-7KQ2P" autocomplete="off" spellcheck="false"></label>
+      <label class="field-row">問題の番号<input type="text" id="rNums" placeholder="例：3, 7, 12" autocomplete="off" inputmode="numeric"></label>
+      <div><span class="mini">まちがえた1問につき、類題を</span>
+        <div class="seg small" id="rEach"><button type="button" data-v="1">1問</button><button type="button" data-v="2" class="on">2問</button><button type="button" data-v="3">3問</button></div></div>
+      <p class="err" id="rErr"></p>
+      <div class="dlg-actions">
+        <button value="cancel" class="btn ghost" formnovalidate>やめる</button>
+        <button id="rGo" value="ok" class="btn primary">作成する</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlgFav" class="dlg">
+    <form method="dialog">
+      <h3>お気に入りに保存</h3>
+      <label class="field-row">名前<input type="text" id="favName" maxlength="20" autocomplete="off"></label>
+      <div class="radios">
+        <label><input type="radio" name="favKind" value="set" checked> <b>設定だけ</b><small>開くたびに新しい問題を作ります（毎回ちがう練習用に）</small></label>
+        <label><input type="radio" name="favKind" value="print"> <b>このプリントそのまま</b><small>いつ開いても同じ問題です（配ったプリント・テストの控えに）</small></label>
+      </div>
+      <p class="err" id="favErr"></p>
+      <div class="dlg-actions">
+        <button value="cancel" class="btn ghost" formnovalidate>やめる</button>
+        <button id="favGo" value="ok" class="btn primary">保存する</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlgFavShare" class="dlg">
+    <form method="dialog">
+      <h3>お気に入りを共有</h3>
+      <p class="hint">下の文字をコピーしてほかの先生に送ると、その先生の画面で「読み込む」から同じお気に入りを追加できます。受け取った文字は、ここに貼りつけて「読み込む」を押してください。</p>
+      <textarea id="favText" rows="6" spellcheck="false"></textarea>
+      <p class="err" id="favShareErr"></p>
+      <div class="dlg-actions">
+        <button value="cancel" class="btn ghost" formnovalidate>閉じる</button>
+        <button type="button" id="favCopy" class="btn ghost">コピー</button>
+        <button type="button" id="favImport" class="btn primary">読み込む</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlgPrint" class="dlg">
+    <form method="dialog">
+      <h3>印刷する内容</h3>
+      <div class="checks">
+        <label><input type="checkbox" id="pQ"> 問題 <small id="pQn"></small></label>
+        <label><input type="checkbox" id="pA"> 解答 <small id="pAn"></small></label>
+        <label><input type="checkbox" id="pE"> 解説 <small id="pEn"></small></label>
+      </div>
+      <p class="hint">印刷画面では <b>用紙 A4・倍率 100%・ヘッダーとフッターはオフ</b> にしてください（余白は「なし」か「デフォルト」）。PDFにするときは、送信先（プリンター）で「PDFに保存」を選びます。</p>
+      <div class="dlg-actions">
+        <button value="cancel" class="btn ghost">やめる</button>
+        <button id="pGo" value="ok" class="btn primary">印刷画面を開く</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlgLog" class="dlg wide">
+    <form method="dialog">
+      <h3>📊 学習の記録</h3>
+      <div id="logBody"></div>
+      <div class="dlg-actions">
+        <button type="button" id="logClear" class="link danger">記録を消す</button>
+        <span class="grow"></span>
+        <button value="cancel" class="btn ghost">閉じる</button>
+        <button type="button" id="logWeak" class="btn primary">苦手な型で練習する</button>
+      </div>
+      <p class="hint">記録はこのブラウザの中だけに保存されます。</p>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
+
+  <script src="js/math.js?v=2026121176"></script>
+  <script src="js/expr.js?v=2026121176"></script>
+  <script src="js/units.js?v=2026121176"></script>
+  <script src="js/drills.js?v=2026121176"></script>
+  <script src="js/elem.js?v=2026121176"></script>
+  <script src="js/elem2.js?v=2026121176"></script>
+  <script src="js/grade.js?v=2026121176"></script>
+  <script src="js/code.js?v=2026121176"></script>
+  <script src="js/presets.js?v=2026121176"></script>
+  <script src="js/steps.js?v=2026121176"></script>
+  <script src="js/app.js?v=2026121176"></script>
+</body>
+</html>

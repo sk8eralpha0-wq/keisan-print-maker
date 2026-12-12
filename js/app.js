@@ -1,0 +1,954 @@
+'use strict';
+/* =========================================================
+ *  画面・用紙レイアウト・コード・保存
+ * ========================================================= */
+
+/** 「画面で解く」（答え合わせ・学習の記録・苦手克服をふくむ）を使うか。
+ *  塾の先生がプリントを作る用途に合わせて、いまは使わない。true にすると元にもどる */
+const PRACTICE = false;
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const LV_DESC = {
+  1: '基本：数が小さく、手順の少ない問題。授業の導入や確認に。',
+  2: '標準：教科書の練習問題レベル。宿題や小テストに。',
+  3: '発展：分数・小数・かっこ・応用形を含む問題。',
+  M: '混合：1問ごとに LV1〜3 をランダムに出題します。',
+};
+const SPACE = { d: { h: 14, rows: 15, drill: true }, s: { h: 21, rows: 10 }, m: { h: 37, rows: 6 }, l: { h: 55.5, rows: 4 } };
+
+/* ---------- 状態 ---------- */
+/** 小学の単元のまとまり（単元一覧の絞りこみに使う） */
+const ELEM_GROUPS = [
+  ['整数', ['0A', '0B', '0U']], ['小数', ['0C', '0D', '0T']], ['分数', ['0E', '0F', '0R']],
+  ['式・くふう', ['0G', '0H', '0I', '0N', '0O']], ['筆算', ['0J', '0K', '0L']], ['数のしくみ', ['0M', '0P', '0Q', '0S']],
+];
+/** 単元一覧に出す単元（小学はまとまりで絞りこめる） */
+const DEFAULT = {
+  counts: { A: 5, B: 5, C: 5, D: 5 },
+  level: '1', intOnly: true, order: 'G',
+  cols: 1, space: 'm', title: '計算プリント', score: true, showAns: false,
+  types: {}, cfgs: {}, terms: {},
+  seed: 0, ver: RULE_VER, rerolls: {}, retry: null, variant: 0, variants: 1, step: null, stepTip: true,
+  grade: 1, view: 'q', print: { q: true, a: true, e: false },
+};
+let state = load();
+let problems = [];
+/** 表示する版ごとの問題：[{ v, label, code, problems }] */
+let sets = [];
+
+function visibleUnits() {
+  const us = UNITS.filter(u => u.g === state.grade);
+  if (state.grade !== G_ELEM) return us;
+  const groups = state.ugroup ? ELEM_GROUPS.filter(([k]) => k === state.ugroup) : ELEM_GROUPS;
+  return groups.flatMap(([, ids]) => ids.map(id => UNIT_BY_ID[id]));
+}
+function load() {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem('kpm2-state') || '{}'); } catch (e) { /* ignore */ }
+  const st = { ...structuredClone(DEFAULT), ...s };
+  if (!st.seed) st.seed = newSeed();
+  for (const id of Object.keys(st.counts)) if (!UNIT_BY_ID[id]) delete st.counts[id];
+  if (st.retry && st.retry.some(x => !UNIT_BY_ID[x.u])) st.retry = null;
+  // 題名は入力しない（ステップ・おすすめセット・類題では自動でつく）。以前に入力した題名は戻す
+  if (!st.step && !st.retry && !PRESETS.some(p => (p.title || p.name) === st.title)) st.title = DEFAULT.title;
+  if (!['step', 'unit', 'quick'].includes(st.mode)) st.mode = st.step ? 'step' : 'unit';
+  if (!ELEM_GROUPS.some(([k]) => k === st.ugroup)) st.ugroup = '';
+  if (st.step) st.step = st.step.k ? stepFromRef(`${st.step.k}.${st.step.s}`) : stepFromRef(`${st.step.t}.${st.step.s}`, st.ver);
+  return st;
+}
+function save() { try { localStorage.setItem('kpm2-state', JSON.stringify(state)); } catch (e) { /* ignore */ } }
+function newSeed() { return 1 + Math.floor(Math.random() * (36 ** 5 - 2)); }
+
+const visibleLevels = () => (state.level === 'M' ? LVS : [+state.level]);
+/** 学年の表示：6 は小学校 */
+const gradeName = (g) => (g === G_ELEM ? '小学' : '中' + g);
+
+/* ---------- 用紙の描画 ---------- */
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function metaText(problems) {
+  const us = [...new Set(problems.map(p => p.u))].map(id => UNIT_BY_ID[id]);
+  const grades = [...new Set(us.map(u => u.g || u.gl).filter(Boolean))].sort((a, b) => (a % G_ELEM) - (b % G_ELEM)).map(gradeName).join('・');
+  const lvs = [...new Set(problems.map(p => p.l))].sort();
+  const lvText = state.retry ? '類題' : (state.level === 'M' ? 'MIX' : 'LV' + state.level);
+  const names = us.length <= 3 ? us.map(u => u.name).join('・') : `${us.length}単元`;
+  return `${grades || '—'}　${lvText}${lvs.length > 1 && !state.retry ? `（LV${lvs[0]}〜${lvs[lvs.length - 1]}）` : ''}　${names}　全${problems.length}問`;
+}
+function header(kind, S) {
+  // 題名は印刷しない。解答・解説と A/B版の印、学年・レベル・単元の行だけ
+  const { problems, code } = S;
+  const isQ = kind === 'q';
+  const right = isQ && state.score ? `<div class="score">/ ${problems.length}</div>` : '<div></div>';
+  const fields = isQ
+    ? `<div class="sh-fields">
+         <div class="f">日付 <span class="u" style="width:9mm"></span>月<span class="u" style="width:9mm"></span>日</div>
+         <div class="f">名前 <span class="u" style="width:48mm"></span></div>
+       </div>`
+    : `<div class="sh-fields"><div class="f" style="font-size:8.5pt;color:#555">コード ${code}</div></div>`;
+  const marks = ({ q: '', a: '<span class="kind">解答</span>', e: '<span class="kind">解説</span>' }[kind]) + (S.label ? `<span class="vlabel">${S.label}</span>` : '');
+  return `<div class="sh">
+      <div class="sh-top"><div class="sh-meta">${marks}${metaText(problems)}</div>${right}</div>${fields}
+    </div>`;
+}
+function footer(S, page, pages) {
+  return `<div class="sf"><span>コード：${S.code}</span><span>${page} / ${pages}</span></div>`;
+}
+function wrapPage(inner) { return `<div class="page-wrap"><div class="page">${inner}</div></div>`; }
+function chunk(arr, n) { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out.length ? out : [[]]; }
+
+/** ステップ学習の「ポイント」と例題（問題用紙の1枚目の上） */
+function stepBox() {
+  if (!state.step || !state.stepTip || state.retry) return '';
+  const T = STEPS[state.step.t], s = T && T.steps[state.step.s];
+  if (!s) return '';
+  const ex = stepExample(state.step.t, state.step.s);
+  return `<div class="stepbox">
+      <div class="sb-row"><span class="sb-k">ポイント</span><span>${esc(s.tip)}</span></div>
+      <div class="sb-row"><span class="sb-k">例</span>${ex.steps.every(x => x.startsWith(op('=')))
+        ? `<span class="sb-ex">${ex.q}${ex.steps.join('')}${op('=')}${ex.a}</span>` // ＝ でつながる計算は1行で
+        : `<span class="sb-ex sb-flow">${[ex.q, ...ex.steps].map(x => `<span>${x}</span>`).join('')}<span class="sb-ans"><b>答</b>${ex.a}</span></span>`}</div>
+    </div>`;
+}
+function renderQuestions(S) {
+  const { problems } = S;
+  const sp = SPACE[state.space], cols = +state.cols;
+  const per = sp.rows * cols;
+  // 例題の枠のぶん、1枚目は行を減らす
+  const box = stepBox();
+  // 問題を並べられる高さは約243mm。例題の枠（約21mm、途中式が → でつながる形は約30mm）が入りきらないときだけ、1枚目の行を減らす
+  const boxH = box ? (box.includes('sb-flow') ? 30 : 21) : 0;
+  const cut = box ? Math.max(0, Math.ceil((sp.rows * sp.h + boxH - 243) / sp.h)) * cols : 0;
+  const pages = cut && problems.length > per - cut ? [problems.slice(0, per - cut), ...chunk(problems.slice(per - cut), per)] : chunk(problems, per);
+  return pages.map((ps, pi) => {
+    let prev = '';
+    // ドリル：指示文が全部同じなら上にまとめ、各問は「式 ＝（答え）」だけにする
+    const compact = sp.drill || state.space === 's'; // せまい・答えだけでは、同じ指示文を上に1回だけ書く
+    // 指示文がひと続きのまとまり（4つまで）なら「(1)〜(14) は計算しなさい。」のように上にまとめて書く
+    const runs = [];
+    for (const p of problems) { const last = runs[runs.length - 1]; if (last && last.ins === p.ins) last.to = p.n; else runs.push({ ins: p.ins, from: p.n, to: p.n }); }
+    const oneIns = compact && runs.length <= 4 && runs.every(x => x.ins);
+    const insLead = !oneIns ? '' : runs.length === 1 ? runs[0].ins.replace(/<[^>]+>/g, '') + '　'
+      : runs.map(x => `(${x.from})${x.to > x.from ? `〜(${x.to})` : ''} は${x.ins.replace(/<[^>]+>/g, '')}`).join('') + '　';
+    const cells = ps.map((p, k) => {
+      // 1列：直前と同じ指示文は省略／2列：各問に表示
+      const showIns = !oneIns && (compact ? p.ins !== prev || k === 0 : cols === 2 || p.ins !== prev || k === 0);
+      prev = p.ins;
+      if (sp.drill) return `<div class="prob drill" data-i="${p.n - 1}" data-v="${S.v}">
+          <div class="pnum">(${p.n})</div>
+          <div class="pbody">${showIns && p.ins ? `<div class="pins">${p.ins}</div>` : ''}<div class="drow"><div class="pq">${p.q}</div><span class="dbox"><span class="pans">${p.a}</span></span></div></div>
+          <button class="reroll no-print" title="この問題だけ作り直す" aria-label="${p.n}番を作り直す">↻</button>
+        </div>`;
+      return `<div class="prob" data-i="${p.n - 1}" data-v="${S.v}">
+          <div class="pnum">(${p.n})</div>
+          <div class="pbody">${showIns && p.ins ? `<div class="pins">${p.ins}</div>` : ''}<div class="pq">${p.q}</div><div class="pans">${p.a}</div></div>
+          <button class="reroll no-print" title="この問題だけ作り直す" aria-label="${p.n}番を作り直す">↻</button>
+        </div>`;
+    }).join('');
+    // 行が余るページは、1問の高さを少し広げる（最大1.25倍。計算を書くスペースを増やす）
+    const rowsUsed = Math.ceil(ps.length / cols), rowsAvail = sp.rows - (pi === 0 ? cut / cols : 0);
+    const rowh = !sp.drill && rowsUsed < rowsAvail ? Math.min(sp.h * rowsAvail / rowsUsed, sp.h * 1.25) : sp.h;
+    const lead = pi === 0 ? box + `<p class="sh-lead">${insLead}${sp.drill ? '答えを（　）に書きましょう。' : '途中の式も書きましょう。'}${problems.some(p => /<i>/.test(p.q)) ? '文字を含む分母・除数は0でないものとします。' : ''}</p>` : '';
+    return wrapPage(header('q', S) + lead +
+      `<div class="grid ${cols === 2 ? 'c2' : ''} ${compact ? 'compact' : ''}" style="--cols:${cols};--rowh:${rowh.toFixed(1)}mm">${cells}</div>` +
+      footer(S, pi + 1, pages.length));
+  }).join('');
+}
+function renderAnswers(S) {
+  const { problems } = S;
+  const per = 42;
+  const pages = chunk(problems, per);
+  return pages.map((ps, pi) => {
+    const rows = Math.max(1, Math.ceil(ps.length / 3));
+    const cells = ps.map(p => `<div class="arow"><div class="pnum">(${p.n})</div><div class="av">${p.a}</div></div>`).join('');
+    return wrapPage(header('a', S) + `<div class="agrid" style="grid-template-rows:repeat(${rows}, auto)">${cells}</div>` + footer(S, pi + 1, pages.length));
+  }).join('');
+}
+/** 解説1問分：左の列に「何をしたか」、右の列に式をそろえて書く */
+function explainItem(p) {
+  const row = (l, m, cls = '') => `<div class="el">${l}</div><div class="em ${cls}">${m}</div>`;
+  const steps = (p.steps || []).map(s => {
+    const m = /^<span class="lbl">([\s\S]*?)<\/span>/.exec(s);
+    return m ? row(m[1], s.slice(m[0].length)) : row('', s);
+  }).join('');
+  return `<div class="eitem"><div class="ehead"><span class="pnum">(${p.n})</span><span class="eins">${p.ins}</span></div>` +
+    `<div class="ew">${row('', p.qe || p.q, 'eqq')}${steps}${row('<b>答</b>', p.a, 'ea')}</div></div>`;
+}
+function renderExplain(S) {
+  const { problems } = S;
+  const items = problems.map(explainItem);
+  // 実際の大きさを測って、2列に入らない問題は1行全体を使い、ページに詰める
+  const box = document.createElement('div');
+  box.className = 'page measure';
+  box.style.cssText = 'position:absolute;left:-10000px;top:0;visibility:hidden;transform:none;height:auto';
+  box.innerHTML = `<div class="elist">${items.join('')}</div><div id="mmProbe" style="height:100mm"></div>`;
+  document.body.appendChild(box);
+  const els = [...box.querySelectorAll('.eitem')];
+  const wide = els.map(el => el.scrollWidth > el.clientWidth + 1);
+  els.forEach((el, k) => { if (wide[k]) el.classList.add('wide'); el.style.alignSelf = 'start'; });
+  const heights = els.map(el => el.getBoundingClientRect().height);
+  const mm = box.querySelector('#mmProbe').getBoundingClientRect().height / 100;
+  box.remove();
+  const CAP = 240 * mm;
+  const pages = [[]]; let used = 0;
+  for (let k = 0; k < items.length;) {
+    const pair = !wide[k] && k + 1 < items.length && !wide[k + 1];
+    const idx = pair ? [k, k + 1] : [k];
+    const h = Math.max(...idx.map(x => heights[x]));
+    if (used + h > CAP && pages[pages.length - 1].length) { pages.push([]); used = 0; }
+    for (const x of idx) pages[pages.length - 1].push(items[x].replace('class="eitem"', `class="eitem${wide[x] ? ' wide' : ''}"`));
+    used += h; k += idx.length;
+  }
+  return pages.map((ps, pi) => wrapPage(header('e', S) + `<div class="elist">${ps.join('')}</div>` + footer(S, pi + 1, pages.length))).join('');
+}
+
+function renderSheets() {
+  // A/B版：再練習プリント以外で、選んだ数だけ版を作る（同じ型の並びで数だけちがう）
+  const base = state.variant || 0, n = state.retry ? 1 : Math.min(state.variants || 1, VLETTERS.length - base);
+  sets = [...Array(n)].map((_, k) => {
+    const v = base + k;
+    return { v, label: n > 1 || v > 0 ? VLETTERS[v] + '版' : '', code: toCode(state, v), problems: buildProblems(state, v) };
+  });
+  problems = sets[0].problems;
+  const code = toCode(state);
+  if (practice.code !== code) { practice = { code, inputs: {}, res: {}, rec: {} }; savePractice(); }
+  const empty = !problems.length;
+  document.body.classList.toggle('is-empty', empty);
+  const q = empty ? emptyHTML() : sets.map(renderQuestions).join(''), a = empty ? '' : sets.map(renderAnswers).join(''), e = empty ? '' : sets.map(renderExplain).join('');
+  $('#sets').innerHTML =
+    `<div class="set" data-set="q">${q}</div><div class="set" data-set="a">${a}</div><div class="set" data-set="e">${e}</div>` +
+    (PRACTICE ? `<div class="set" data-set="p">${renderPractice()}</div>` : '');
+  if (PRACTICE) updateScore();
+  applyViewAndPrint();
+  fitPages();
+  const cnt = (k) => $(`.set[data-set="${k}"]`).querySelectorAll('.page').length;
+  $('#cntQ').textContent = cnt('q') + '枚';
+  $('#cntA').textContent = cnt('a') + '枚';
+  $('#cntE').textContent = cnt('e') + '枚';
+  if (PRACTICE) $('#cntP').textContent = problems.length + '問';
+  $('#codeText').textContent = toCode(state);
+  const per = SPACE[state.space].rows * state.cols;
+  const sheets = Math.ceil(Math.max(problems.length, 1) / per);
+  $('#pageInfo').textContent = `問題用紙は1枚に${per}問まで入ります（いまは ${sets.length > 1 ? `${sets.length}種類 × ${sheets}枚` : `${sheets}枚`}）。`;
+  $('#codeText').closest('.code-chip').classList.toggle('multi', sets.length > 1);
+  $('#retryBanner').hidden = !state.retry;
+  if (state.retry) {
+    $('#retryInfo').textContent = `${problems.length}問`;
+    $('#retryKind').textContent = state.title === '苦手克服プリント' ? '苦手な型だけのプリント' : '類題プリント';
+  }
+  history.replaceState(null, '', '#' + shareHash());
+}
+/** 単元を選んでいないときの案内 */
+function emptyHTML() {
+  return `<div class="empty">
+      <div class="empty-icon" aria-hidden="true">📝</div>
+      <h3>まだ問題がありません</h3>
+      <p>左の <b>おすすめセット</b> から選ぶか、<b>単元</b> にチェックを入れると、ここにプリントが表示されます。</p>
+      <ol>
+        <li>学年のタブから単元を選び、問題数を決める</li>
+        <li>レベルと用紙のレイアウトを選ぶ</li>
+        <li>右上の <b>印刷・PDF</b> で印刷する</li>
+      </ol>
+    </div>`;
+}
+function applyViewAndPrint() {
+  if (!PRACTICE && state.view === 'p') state.view = 'q';
+  $$('.set').forEach(el => {
+    el.classList.toggle('view', el.dataset.set === state.view);
+    el.classList.toggle('print', !!state.print[el.dataset.set]);
+  });
+  $$('.page').forEach(p => p.classList.remove('lastp'));
+  const pr = $$('.set.print .page');
+  if (pr.length) pr[pr.length - 1].classList.add('lastp');
+  document.body.classList.toggle('show-ans', !!state.showAns);
+  document.body.classList.toggle('view-p', state.view === 'p');
+}
+function fitPages() {
+  const pv = $('#preview');
+  const avail = pv.clientWidth - (window.innerWidth <= 900 ? 20 : 40);
+  const pageW = 210 * 96 / 25.4;
+  const s = Math.min(1, Math.max(0.3, avail / pageW));
+  document.documentElement.style.setProperty('--s', s.toFixed(4));
+}
+
+/* ---------- 左パネル ---------- */
+const exampleCache = new Map();
+const expanded = new Set();
+function exampleOf(u) {
+  let lv = state.level === 'M' ? 2 : +state.level;
+  if (state.level === 'M' && !enabledTypes(state, u, lv).length) lv = LVS.find(l => enabledTypes(state, u, l).length) || 2;
+  const ts = enabledTypes(state, u, lv), t = ts.length ? ts[0] : 0, cfg = cfgOf(state, u);
+  const tl = termList(state, u), n = tl ? tl[tl.length - 1] : 0;
+  const key = `${u.id}${lv}${t}${state.intOnly}${cfg ? encodeCfg(u, cfg) : ''}n${n}`;
+  if (!exampleCache.has(key)) { const p = makeProblem(u.id, lv, t, cfg, [4242, u.idx], { int: state.intOnly, n }); exampleCache.set(key, p.qe || p.q); } // 筆算は1行の式で
+  return exampleCache.get(key);
+}
+function total() { return UNITS.reduce((s, u) => s + (state.counts[u.id] || 0), 0); }
+function typeChips(u) {
+  const lvs = visibleLevels();
+  const m = maskOf(state, u);
+  return lvs.map(lv => {
+    return `<div class="trow">${lvs.length > 1 ? `<span class="tlv">LV${lv}</span>` : ''}<div class="chips">` +
+      u.types[lv].map((name, t) => `<button class="chip ${(m >> typeBit(u, lv, t)) & 1 ? 'on' : ''}" data-act="type" data-bit="${typeBit(u, lv, t)}" data-lv="${lv}">${esc(name)}</button>`).join('') +
+      '</div></div>';
+  }).join('');
+}
+function termChips(u) {
+  const T = u.terms, m = (state.terms[u.id] || 0) & termMaskFull(u);
+  const chips = [];
+  for (let k = T.min; k <= T.max; k++) chips.push(`<button class="chip ${(m >> (k - T.min)) & 1 ? 'on' : ''}" data-act="term" data-k="${k}">${k}${T.unit}</button>`);
+  return `<div class="trow terms"><span class="tlbl">${T.label}</span><div class="chips">${chips.join('')}</div></div>
+    <p class="tnote">${m ? '複数選ぶと混ぜて出題します。' : T.note}</p>`;
+}
+function drillOpts(u) {
+  const c = cfgOf(state, u);
+  return u.opts.map(o => {
+    let ctl;
+    if (o.kind === 'multi') ctl = `<div class="chips">${o.choices.map((ch, b) => `<button class="chip ${(optMask(c, o) >> b) & 1 ? 'on' : ''}" data-act="optm" data-key="${o.key}" data-b="${b}">${ch}</button>`).join('')}</div>`;
+    else if (o.kind === 'range') ctl = `<div class="stepper sm"><button data-act="optr" data-key="${o.key}" data-d="-1" aria-label="${o.label}を減らす">−</button><b>${c[o.key]}</b><button data-act="optr" data-key="${o.key}" data-d="1" aria-label="${o.label}を増やす">＋</button></div>`;
+    else ctl = `<div class="chips"><button class="chip ${c[o.key] ? 'on' : ''}" data-act="optb" data-key="${o.key}">${c[o.key] ? 'あり' : 'なし'}</button></div>`;
+    return `<div class="orow"><span class="olbl" ${o.hint ? `title="${esc(o.hint)}"` : ''}>${o.label}${o.hint ? `<small>${o.hint}</small>` : ''}</span>${ctl}</div>`;
+  }).join('');
+}
+function unitItem(u) {
+  const n = state.counts[u.id] || 0;
+  const open = expanded.has(u.id);
+  let tbtn = '', body = '';
+  if (u.drill) {
+    tbtn = `<button class="tbtn ${open ? 'open' : ''}" data-act="exp" aria-expanded="${open}">条件を選ぶ</button>`;
+    if (open) body = `<div class="uopts"><p class="udesc">${u.desc}</p>${drillOpts(u)}</div>`;
+  } else {
+    const lvs = visibleLevels();
+    const all = lvs.reduce((s, l) => s + u.types[l].length, 0), on = lvs.reduce((s, l) => s + enabledTypes(state, u, l).length, 0);
+    const tl = u.terms ? termList(state, u) : null;
+    if (all > 1 || u.terms) {
+      const tlab = tl ? `${tl.length > 2 ? `${tl[0]}〜${tl[tl.length - 1]}` : tl.join('・')}${u.terms.unit}` : '';
+      const lab = [on < all ? `型 ${on}/${all}` : '', tlab].filter(Boolean).join('・') || (u.terms ? '型・数を選ぶ' : '型を選ぶ');
+      tbtn = `<button class="tbtn ${open ? 'open' : ''} ${on < all || tl ? 'part' : ''}" data-act="exp" aria-expanded="${open}" title="出す問題の型${u.terms ? 'や数の個数' : ''}をしぼります">${lab}</button>`;
+      if (open) body = `<div class="uopts">${typeChips(u)}<div class="tfoot"><button class="link" data-act="tall">型をすべて選ぶ</button></div>${u.terms ? termChips(u) : ''}<div class="tfoot"><button class="link" data-act="exp">閉じる</button></div></div>`;
+    }
+  }
+  return `<li class="unit ${n ? 'on' : ''} ${open ? 'open' : ''}" data-u="${u.id}">
+      <button class="uname" data-act="toggle" aria-pressed="${!!n}">${u.name}${u.gl ? `<span class="gtag">中${u.gl}</span>` : ''}</button>
+      <div class="stepper"><button data-act="dec" aria-label="${u.name}を1問減らす">−</button><b>${n}</b><button data-act="inc" aria-label="${u.name}を1問増やす">＋</button></div>
+      <div class="umeta"><div class="ex" title="例題">例） ${exampleOf(u)}</div>${tbtn}</div>
+      ${body}
+    </li>`;
+}
+function renderPanel() {
+  $$('#gradeTabs button').forEach(b => {
+    const g = +b.dataset.g;
+    b.classList.toggle('on', g === state.grade);
+    const n = UNITS.filter(u => u.g === g).reduce((s, u) => s + (state.counts[u.id] || 0), 0);
+    b.innerHTML = `${g ? gradeName(g) : 'テーマ別'}${n ? `<span class="dot">${n}</span>` : ''}`;
+  });
+  $('#unitsHint').textContent = state.grade === 0
+    ? 'テーマをしぼった練習です。「条件を選ぶ」で、演算・数の種類・個数などを細かく決められます。'
+    : '単元名を押すと選択／解除できます。「型を選ぶ」で、出す問題の形をしぼれます。';
+  $('#panel').dataset.mode = state.mode;
+  $$('#modeTabs button').forEach(b => b.classList.toggle('on', b.dataset.m === state.mode));
+  const elem = state.grade === G_ELEM, cnt = (ids) => ids.reduce((s, id) => s + (state.counts[id] || 0), 0);
+  $('#ugroups').hidden = !elem;
+  if (elem) {
+    $('#ugroups').innerHTML = [['', ELEM_GROUPS.flatMap(([, ids]) => ids)], ...ELEM_GROUPS].map(([k, ids]) =>
+      `<button data-g="${k}" class="${state.ugroup === k ? 'on' : ''}">${k || 'すべて'}${cnt(ids) ? `<span class="dot">${cnt(ids)}</span>` : ''}</button>`).join('');
+  }
+  if (elem && !state.ugroup) {
+    $('#units').innerHTML = ELEM_GROUPS.map(([k, ids]) => `<li class="ugroup">${k}</li>` + ids.map(id => unitItem(UNIT_BY_ID[id])).join('')).join('');
+  } else $('#units').innerHTML = visibleUnits().map(unitItem).join('');
+  $('#total').textContent = total();
+  $$('#levels button').forEach(b => b.classList.toggle('on', b.dataset.lv === String(state.level)));
+  $('#lvDesc').textContent = LV_DESC[state.level];
+  $('#optInt').checked = state.intOnly;
+  { const sw = $('#optInt').closest('.switch'); sw.hidden = sw.nextElementSibling.hidden = state.grade === G_ELEM; } // 小学には方程式がない
+  $$('#optCols button').forEach(b => b.classList.toggle('on', +b.dataset.v === +state.cols));
+  $$('#optSpace button').forEach(b => b.classList.toggle('on', b.dataset.v === state.space));
+  $$('#optOrder button').forEach(b => b.classList.toggle('on', b.dataset.v === state.order));
+  $$('#optVariants button').forEach(b => b.classList.toggle('on', +b.dataset.v === (state.variants || 1)));
+  $('#optVariants').classList.toggle('disabled', !!state.retry);
+  $('#optScore').checked = state.score;
+  $('#optTip').checked = state.stepTip !== false;
+  $('#optTipRow').classList.toggle('dim', !state.step);
+  renderLadder();
+  $('#optAns').checked = state.showAns;
+  $$('#viewTabs button').forEach(b => b.classList.toggle('on', b.dataset.set === state.view));
+  renderFavs();
+}
+
+/* ---------- 画面で解く ---------- */
+/* 入力と判定結果は、同じプリント（コード）を開き直したときのために保存する */
+const PKEY = 'kpm-practice', LKEY = 'kpm-log';
+let practice = loadPractice();
+function loadPractice() {
+  try { const p = JSON.parse(localStorage.getItem(PKEY) || 'null'); if (p && p.code) return { inputs: {}, res: {}, rec: {}, ...p }; } catch (e) { /* ignore */ }
+  return { code: '', inputs: {}, res: {}, rec: {} };
+}
+let savePTimer;
+function savePractice() {
+  clearTimeout(savePTimer);
+  savePTimer = setTimeout(() => { try { localStorage.setItem(PKEY, JSON.stringify(practice)); } catch (e) { /* ignore */ } }, 200);
+}
+let lastInput = null;
+const KEYS = [['x', 'x'], ['y', 'y'], ['a', 'a'], ['b', 'b'], ['²', '^2'], ['^', '^'], ['√', '√'], ['/', '/'], ['±', '±'], ['(', '('], [')', ')'], [',', ', '], ['=', '='], ['−', '-']];
+function renderPractice() {
+  const cards = problems.map((p, i) => {
+    const val = practice.inputs[i] || '';
+    return `<li class="pcard ${resClass(practice.res[i])}" data-i="${i}">
+        <div class="pc-num">(${p.n})</div>
+        <div class="pc-body">
+          ${p.ins ? `<div class="pc-ins">${p.ins}</div>` : ''}
+          <div class="pc-q">${p.q}</div>
+          ${p.form === 'none' ? '' : `<div class="pc-in">
+            <input class="pinput" data-i="${i}" value="${esc(val)}" placeholder="答えを入力" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${p.n}番の答え">
+            <button class="btn ghost sm" data-act="check">判定</button>
+          </div>`}
+          <div class="pc-prev" aria-live="polite">${prevHTML(val)}</div>
+          <div class="pc-res">${resHTML(p, practice.res[i])}</div>
+        </div>
+      </li>`;
+  }).join('');
+  return `<div class="practice">
+      <div class="pr-head">
+        <div class="pr-title"><b>画面で解く</b><span id="prScore" class="pr-score"></span></div>
+        <p class="pr-help">入力のしかた：分数は <code>3/4</code>、累乗は <code>x^2</code>（または ² ボタン）、√ は <code>√</code> ボタン、答えが2つ以上なら <code>,</code> で区切る（例：<code>x=2, y=-3</code>）。Enter で1問ずつ判定できます。</p>
+        <div class="pr-actions">
+          <button class="btn primary" data-act="checkAll">答え合わせ</button>
+          <button class="btn accent" data-act="retryWrong" id="prRetry" hidden>まちがえた問題で再練習</button>
+          <button class="btn ghost" data-act="clear">入力を消す</button>
+          <button class="btn ghost" data-act="log">📊 学習の記録</button>
+        </div>
+      </div>
+      <ol class="pr-list">${cards}</ol>
+      <div class="keypad" role="toolbar" aria-label="入力補助">${KEYS.map(([l, v]) => `<button data-key="${esc(v)}" tabindex="-1">${l}</button>`).join('')}<button data-key="BS" tabindex="-1" aria-label="1文字消す">⌫</button></div>
+    </div>`;
+}
+function prevHTML(val) {
+  const r = previewAnswer(val);
+  if (!r) return '';
+  return r.err ? `<span class="perr">${esc(r.err)}</span>` : `<span class="plbl">読み取り</span><span class="pmath">${r.html}</span>`;
+}
+const resClass = (r) => (!r ? '' : r.ok ? 'ok' : r.close ? 'close' : 'ng');
+function resHTML(p, r) {
+  if (!r) return '';
+  const exp = `<details><summary>${r.ok ? '解説を見る' : '答えと解説を見る'}</summary><div class="pc-exp">
+      ${p.steps && p.steps.length ? `<div class="esteps">${p.steps.map(s => `<div>${s}</div>`).join('')}</div>` : ''}
+      <div class="eans"><b>答</b>${p.a}</div></div></details>`;
+  if (r.ok) return `<div class="verdict ok">✓ 正解！</div>${exp}`;
+  if (r.empty) return `<div class="verdict ng">未回答</div>${exp}`;
+  return `<div class="verdict ${r.close ? 'close' : 'ng'}">${r.close ? '△ おしい' : '✗ ちがいます'}</div>${r.msg ? `<p class="vmsg">${esc(r.msg)}</p>` : ''}${exp}`;
+}
+function checkOne(i) {
+  const p = problems[i]; if (!p || p.form === 'none') return;
+  const r = gradeAnswer(p.at, practice.inputs[i] || '', p.form, { mis: p.mis, u: p.u });
+  practice.res[i] = r;
+  // 学習の記録：1問につき最初の判定だけを残す
+  if (!r.empty && !practice.rec[i]) { practice.rec[i] = 1; recordResult(p, r.ok); }
+  savePractice();
+  const card = $(`.pcard[data-i="${i}"]`);
+  if (card) {
+    card.className = 'pcard ' + resClass(practice.res[i]);
+    card.querySelector('.pc-res').innerHTML = resHTML(p, practice.res[i]);
+  }
+  updateScore();
+}
+function updateScore() {
+  const el = $('#prScore'); if (!el) return;
+  const done = Object.keys(practice.res).length, ok = Object.values(practice.res).filter(r => r.ok).length;
+  el.textContent = done ? `正解 ${ok} / ${problems.length}問${done < problems.length ? `（判定 ${done}問）` : ''}` : `全${problems.length}問`;
+  $('#prRetry').hidden = !Object.values(practice.res).some(r => !r.ok);
+}
+$('#sets').addEventListener('input', (e) => {
+  if (!e.target.classList.contains('pinput')) return;
+  practice.inputs[+e.target.dataset.i] = e.target.value;
+  e.target.closest('.pcard').querySelector('.pc-prev').innerHTML = prevHTML(e.target.value);
+  savePractice();
+});
+$('#sets').addEventListener('focusin', (e) => { if (e.target.classList.contains('pinput')) lastInput = e.target; });
+$('#sets').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || !e.target.classList.contains('pinput') || e.isComposing) return;
+  e.preventDefault();
+  const i = +e.target.dataset.i; checkOne(i);
+  const next = $(`.pinput[data-i="${i + 1}"]`);
+  if (next && practice.res[i] && practice.res[i].ok) next.focus();
+});
+$('#sets').addEventListener('mousedown', (e) => { if (e.target.closest('.keypad')) e.preventDefault(); });
+$('#sets').addEventListener('click', (e) => {
+  const kb = e.target.closest('.keypad button');
+  if (kb) {
+    const inp = lastInput && document.body.contains(lastInput) ? lastInput : $('.pinput');
+    if (!inp) return;
+    const k = kb.dataset.key, a = inp.selectionStart ?? inp.value.length, b = inp.selectionEnd ?? a;
+    if (k === 'BS') { const from = a === b ? Math.max(0, a - 1) : a; inp.setRangeText('', from, b, 'end'); }
+    else inp.setRangeText(k, a, b, 'end');
+    practice.inputs[+inp.dataset.i] = inp.value; inp.focus();
+    inp.closest('.pcard').querySelector('.pc-prev').innerHTML = prevHTML(inp.value);
+    savePractice();
+    return;
+  }
+  const b = e.target.closest('[data-act]'); if (!b || !b.closest('.practice')) return;
+  const act = b.dataset.act;
+  if (act === 'check') checkOne(+b.closest('.pcard').dataset.i);
+  else if (act === 'checkAll') {
+    problems.forEach((_, i) => checkOne(i));
+    const ok = Object.values(practice.res).filter(r => r.ok).length;
+    toast(`${problems.length}問中 ${ok}問 正解でした`);
+  } else if (act === 'clear') {
+    practice.inputs = {}; practice.res = {}; practice.rec = {}; savePractice();
+    $('.set[data-set="p"]').innerHTML = renderPractice(); updateScore();
+  } else if (act === 'log') {
+    openLog();
+  } else if (act === 'retryWrong') {
+    const wrong = problems.filter((p, i) => practice.res[i] && !practice.res[i].ok);
+    if (!wrong.length) return;
+    const each = wrong.length * 2 <= MAX_TOTAL ? 2 : 1;
+    state.retry = wrong.flatMap(p => Array(each).fill(p.slot)).slice(0, MAX_TOTAL);
+    state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0; state.rerolls = {};
+    if (!/（(再練習|類題)）$/.test(state.title)) state.title = (state.title || '計算プリント') + '（類題）';
+    update();
+    window.scrollTo({ top: 0 });
+    toast(`まちがえた${wrong.length}問から、似た問題を${state.retry.length}問作りました`);
+  }
+});
+
+/** 変更を反映。regen=true で問題を作り直す */
+function update({ regen = true, panel = true, resetRerolls = false } = {}) {
+  if (resetRerolls) state.rerolls = {};
+  if (panel) renderPanel();
+  if (regen) renderSheets(); else { applyViewAndPrint(); $('#codeText').textContent = toCode(state); }
+  save();
+}
+/** 出題条件を変えたとき（再練習モードは解除） */
+function changeSettings(fn) {
+  state.step = null; // ステップ以外の方法で条件を変えたら、ステップ学習の表示は外す
+  if (/^ステップ\d+　/.test(state.title) || PRESETS.some(p => (p.title || p.name) === state.title)) state.title = DEFAULT.title; // ステップの題名も外す（ステップを選び直すときは goStep が付け直す）
+  fn();
+  state.retry = null; state.ver = RULE_VER; // 条件を変えたら最新の版で作る
+  update({ resetRerolls: true });
+}
+
+/* ---------- イベント ---------- */
+/* ---------- 学習の記録 ---------- */
+const HIST = 10; // 正答率は最近10回で見る
+function logs() { try { return JSON.parse(localStorage.getItem(LKEY) || '{}'); } catch (e) { return {}; } }
+function recordResult(p, ok) {
+  const log = logs(), key = `${p.u}|${p.l}|${p.slot.t}`;
+  const e = log[key] || { n: 0, ok: 0, h: '' };
+  e.n++; if (ok) e.ok++;
+  e.h = (e.h + (ok ? '1' : '0')).slice(-HIST);
+  e.at = Date.now();
+  if (p.slot.cfg) e.cfg = p.slot.cfg;
+  log[key] = e;
+  try { localStorage.setItem(LKEY, JSON.stringify(log)); } catch (err) { /* ignore */ }
+}
+function logRows() {
+  return Object.entries(logs()).map(([key, e]) => {
+    const [u, l, t] = key.split('|'), unit = UNIT_BY_ID[u];
+    if (!unit || !unit.types[+l] || +t >= unit.types[+l].length) return null;
+    const recent = e.h.length, good = [...e.h].filter(c => c === '1').length;
+    return { key, u, l: +l, t: +t, unit, e, recent, good, rate: recent ? good / recent : 1,
+      label: unit.drill ? `${unit.name}（LV${l}）` : `${unit.name}　LV${l}・${unit.types[l][t]}` };
+  }).filter(Boolean);
+}
+const weakRows = () => logRows().filter(r => r.recent >= 2 && r.rate < 0.8).sort((a, b) => a.rate - b.rate || b.recent - a.recent);
+function rateBar(r) {
+  const pct = Math.round(r.rate * 100);
+  return `<span class="bar"><span style="width:${pct}%" class="${pct < 50 ? 'lo' : pct < 80 ? 'mid' : 'hi'}"></span></span><span class="pct">${pct}%</span><span class="cnt">${r.good}/${r.recent}</span>`;
+}
+function openLog() {
+  const rows = logRows(), weak = weakRows();
+  const total = rows.reduce((s, r) => s + r.e.n, 0), ok = rows.reduce((s, r) => s + r.e.ok, 0);
+  let html;
+  if (!rows.length) html = '<p class="hint">まだ記録がありません。「画面で解く」で答えを判定すると、単元・型ごとの正答率がここにたまります。</p>';
+  else {
+    const byUnit = UNITS.map(u => ({ u, list: rows.filter(r => r.u === u.id).sort((a, b) => a.l - b.l || a.t - b.t) })).filter(g => g.list.length);
+    html = `<p class="log-sum">これまでに <b>${total}</b> 問を判定、正解 <b>${ok}</b> 問（${Math.round(ok / total * 100)}%）</p>
+      <h4>苦手な型 <small>最近${HIST}回の正答率が80%未満</small></h4>
+      ${weak.length ? `<ul class="log-list">${weak.slice(0, 8).map(r => `<li><span class="lname">${esc(r.label)}</span>${rateBar(r)}</li>`).join('')}</ul>`
+        : '<p class="hint">今のところ苦手な型はありません。この調子！</p>'}
+      <details class="log-all"><summary>すべての記録（${rows.length}種類）</summary>
+        ${byUnit.map(g => `<div class="lunit">${esc(g.u.name)}</div><ul class="log-list">${g.list.map(r => `<li><span class="lname">${g.u.drill ? 'LV' + r.l : `LV${r.l}・${esc(g.u.types[r.l][r.t])}`}</span>${rateBar(r)}</li>`).join('')}</ul>`).join('')}
+      </details>`;
+  }
+  $('#logBody').innerHTML = html;
+  $('#logWeak').disabled = !weak.length;
+  $('#logWeak').textContent = weak.length ? `苦手な型で練習する（${Math.min(20, Math.max(weak.length * 2, 10))}問）` : '苦手な型で練習する';
+  $('#logClear').hidden = !rows.length;
+  $('#dlgLog').showModal();
+}
+$('#logWeak').addEventListener('click', () => {
+  const weak = weakRows().slice(0, 8); if (!weak.length) return;
+  const N = Math.min(20, Math.max(weak.length * 2, 10)), list = [];
+  for (let k = 0; list.length < N; k++) { const r = weak[k % weak.length]; list.push({ u: r.u, l: r.l, t: r.t, cfg: r.unit.drill ? (r.e.cfg || drillDefaults(r.unit)) : null }); }
+  list.sort((a, b) => UNIT_BY_ID[a.u].idx - UNIT_BY_ID[b.u].idx || a.l - b.l || a.t - b.t);
+  state.retry = list; state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0; state.rerolls = {};
+  state.title = '苦手克服プリント'; state.view = 'p';
+  $('#dlgLog').close();
+  update();
+  window.scrollTo({ top: 0 });
+  toast(`苦手な${weak.length}種類の型から${list.length}問を作りました`);
+});
+$('#logClear').addEventListener('click', () => {
+  if (!confirm('学習の記録をすべて消しますか？（元にはもどせません）')) return;
+  localStorage.removeItem(LKEY); openLog(); toast('学習の記録を消しました');
+});
+
+$('#units').addEventListener('click', (e) => {
+  const btn = e.target.closest('button'); if (!btn || !btn.closest('.unit')) return;
+  const id = btn.closest('.unit').dataset.u, u = UNIT_BY_ID[id], n = state.counts[id] || 0, act = btn.dataset.act;
+  const room = MAX_TOTAL - total();
+  if (act === 'exp') { expanded.has(id) ? expanded.delete(id) : expanded.add(id); renderPanel(); return; }
+  if (act === 'type' || act === 'tall') {
+    let m = maskOf(state, u);
+    if (act === 'tall') m = fullMask(u);
+    else {
+      m ^= 1 << +btn.dataset.bit;
+      const lv = +btn.dataset.lv;
+      const left = u.types[lv].some((_, t) => (m >> typeBit(u, lv, t)) & 1);
+      if (!left && state.level !== 'M') { toast('型は1つ以上選んでください'); return; }
+      if (!m) { toast('型は1つ以上選んでください'); return; }
+    }
+    changeSettings(() => {
+      if (m === fullMask(u)) delete state.types[id]; else state.types[id] = m;
+      if (!state.counts[id]) state.counts[id] = Math.max(1, Math.min(4, room));
+    });
+    return;
+  }
+  if (act === 'term') {
+    const k = +btn.dataset.k, m = ((state.terms[id] || 0) & termMaskFull(u)) ^ (1 << (k - u.terms.min));
+    changeSettings(() => {
+      if (m) state.terms[id] = m; else delete state.terms[id];
+      if (!state.counts[id]) state.counts[id] = Math.max(1, Math.min(4, room));
+    });
+    return;
+  }
+  if (act === 'optm' || act === 'optr' || act === 'optb') {
+    const c = cfgOf(state, u), o = u.opts.find(x => x.key === btn.dataset.key);
+    if (act === 'optm') { const v = optMask(c, o) ^ (1 << +btn.dataset.b); if (!v) { toast(`${o.label}は1つ以上選んでください`); return; } c[o.key] = v; }
+    else if (act === 'optr') c[o.key] = Math.min(o.max, Math.max(o.min, c[o.key] + +btn.dataset.d));
+    else c[o.key] = c[o.key] ? 0 : 1;
+    changeSettings(() => {
+      state.cfgs[id] = c;
+      if (!state.counts[id]) state.counts[id] = Math.max(1, Math.min(5, room));
+    });
+    return;
+  }
+  changeSettings(() => {
+    if (act === 'toggle') {
+      state.counts[id] = n ? 0 : Math.max(1, Math.min(u.drill ? 5 : 4, room));
+      if (u.drill && !n) expanded.add(id);
+    }
+    else if (act === 'inc') { if (room > 0) state.counts[id] = n + 1; else toast('合計は40問までです'); }
+    else if (act === 'dec') state.counts[id] = Math.max(0, n - 1);
+    if (!state.counts[id]) delete state.counts[id];
+  });
+});
+$('#gradeTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.grade = +b.dataset.g; renderPanel(); save();
+});
+$('#ugroups').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.ugroup = b.dataset.g; renderPanel(); save();
+});
+$('#modeTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.mode = b.dataset.m; renderPanel(); save();
+  $('#panel').scrollTop = 0;
+});
+$('#btnClear').addEventListener('click', () => changeSettings(() => { state.counts = {}; }));
+$('#quick').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const N = +b.dataset.n;
+  let ids = UNITS.filter(u => state.counts[u.id] > 0).map(u => u.id);
+  if (!ids.length) ids = visibleUnits().map(u => u.id);
+  changeSettings(() => {
+    const base = Math.floor(N / ids.length), extra = N - base * ids.length;
+    const lucky = new Set(new Rng(newSeed()).shuffle([...ids]).slice(0, extra));
+    state.counts = {};
+    for (const id of ids) { const c = base + (lucky.has(id) ? 1 : 0); if (c) state.counts[id] = c; }
+    state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0;
+  });
+  toast(`${ids.length}単元に合計${N}問を割り振りました`);
+});
+$('#levels').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  changeSettings(() => { state.level = b.dataset.lv; });
+});
+$('#optInt').addEventListener('change', (e) => changeSettings(() => { state.intOnly = e.target.checked; }));
+$('#optOrder').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  changeSettings(() => { state.order = b.dataset.v; });
+});
+$('#optVariants').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b || state.retry) return;
+  // 版の数を変えたら A版から並べる
+  if (state.variant) { state.rerolls = {}; state.variant = 0; }
+  state.variants = +b.dataset.v;
+  update();
+});
+$('#optCols').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.cols = +b.dataset.v; update();
+});
+$('#optSpace').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.space = b.dataset.v;
+  if (SPACE[state.space].drill && +state.cols === 1) state.cols = 2; // ドリルは2列でたくさん
+  update();
+});
+$('#optScore').addEventListener('change', (e) => { state.score = e.target.checked; update({ panel: false }); });
+$('#optTip').addEventListener('change', (e) => { state.stepTip = e.target.checked; update({ panel: false }); });
+
+/* ステップ学習 */
+let ladderTopic = 0;
+$('#stepTopic').innerHTML = STEPS.map((T, i) => `<option value="${i}">${gradeName(T.g)}　${esc(T.topic)}（${T.steps.length}ステップ）</option>`).join('');
+function renderLadder(sync = true) {
+  if (sync && state.step) ladderTopic = state.step.t; // 内容を選び直しているときは、今のステップに戻さない
+  $('#stepTopic').value = ladderTopic;
+  const T = STEPS[ladderTopic], cur = state.step && state.step.t === ladderTopic ? state.step.s : -1;
+  $('#ladder').innerHTML = T.steps.map((s, i) => `<li><button data-s="${i}" class="${i === cur ? 'on' : ''}" title="${esc(s.tip)}"><span class="ln">${i + 1}</span>${esc(s.name)}</button></li>`).join('');
+  $('#stepPrev').disabled = cur <= 0;
+  $('#stepNext').disabled = cur >= T.steps.length - 1;
+  $('#stepNext').textContent = cur < 0 ? 'ステップ1から始める ▶' : '次のステップ ▶';
+  const on = $('#ladder button.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+}
+function goStep(si) {
+  const T = STEPS[ladderTopic]; if (!T.steps[si]) return;
+  changeSettings(() => {
+    Object.assign(state, { types: {}, cfgs: {}, terms: {} }, stepState(ladderTopic, si));
+    const s = T.steps[si];
+    // 筆算などは、ステップに書いた用紙の形にする
+    if (s.space) { state.cols = s.cols || 2; state.space = s.space; }
+    // ステップの20問が A4 1枚に入るように（今の用紙が20問未満なら 2列・せまい にする）
+    else if (SPACE[state.space].rows * state.cols < 20) { state.cols = 2; state.space = 's'; }
+    state.grade = T.g; state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0;
+    if (state.view === 'p') state.view = 'q';
+  });
+  toast(`ステップ${si + 1}「${T.steps[si].name}」のプリントを作りました`);
+}
+$('#stepTopic').addEventListener('change', (e) => { ladderTopic = +e.target.value; renderLadder(false); });
+$('#ladder').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) goStep(+b.dataset.s); });
+$('#stepPrev').addEventListener('click', () => { if (state.step) goStep(state.step.s - 1); });
+$('#stepNext').addEventListener('click', () => goStep(state.step && state.step.t === ladderTopic ? state.step.s + 1 : 0));
+$('#optAns').addEventListener('change', (e) => { state.showAns = e.target.checked; update({ regen: false, panel: false }); });
+$('#viewTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.view = b.dataset.set; renderPanel(); applyViewAndPrint(); save();
+});
+$('#btnNew').addEventListener('click', () => {
+  state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0; state.rerolls = {};
+  update({ panel: false });
+  toast('同じ条件で、別の問題にしました');
+});
+$('#sets').addEventListener('click', (e) => {
+  const b = e.target.closest('.reroll'); if (!b) return;
+  const pr = b.closest('.prob'), i = +pr.dataset.i, v = +pr.dataset.v;
+  const key = v === (state.variant || 0) ? i : `${v}:${i}`;
+  state.rerolls[key] = (state.rerolls[key] || 0) + 1;
+  update({ panel: false });
+  const el = $(`.set[data-set="q"] .prob[data-i="${i}"][data-v="${v}"]`);
+  if (el) el.classList.add('flash');
+});
+$('#btnExitRetry').addEventListener('click', () => {
+  state.retry = null; state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0; state.title = state.title === '苦手克服プリント' ? '計算プリント' : state.title.replace(/（(再練習|類題)）$/, '');
+  update({ resetRerolls: true });
+});
+
+/* コピー・共有 */
+async function copy(text, msg) {
+  try { await navigator.clipboard.writeText(text); toast(msg); }
+  catch (e) { window.prompt('コピーしてください', text); }
+}
+function shareHash() {
+  const p = new URLSearchParams({ c: toCode(state), t: state.title, col: state.cols, sp: state.space, sc: state.score ? 1 : 0 });
+  if (state.step && !state.retry) p.set('st', stepRef(state.step));
+  if ((state.variants || 1) > 1 && !state.retry) {
+    p.set('vn', state.variants);
+    // B版以降の「1問だけ作り直し」も残す
+    const extra = Object.entries(state.rerolls).filter(([k, n]) => /:/.test(k) && n > 0).map(([k, n]) => `${k}.${n}`).join(',');
+    if (extra) p.set('vr', extra);
+  }
+  return p.toString();
+}
+$('#btnCopyCode').addEventListener('click', () => copy(toCode(state), 'コードをコピーしました'));
+$('#btnShare').addEventListener('click', () => copy(location.href.split('#')[0] + '#' + shareHash(), '同じプリントを開けるリンクをコピーしました'));
+
+/* 印刷 */
+$('#btnPrint').addEventListener('click', () => {
+  $('#pQ').checked = state.print.q; $('#pA').checked = state.print.a; $('#pE').checked = state.print.e;
+  for (const k of ['q', 'a', 'e']) $(`#p${k.toUpperCase()}n`).textContent = $(`.set[data-set="${k}"]`).querySelectorAll('.page').length + '枚';
+  $('#dlgPrint').showModal();
+});
+$('#dlgPrint').addEventListener('close', () => {
+  if ($('#dlgPrint').returnValue !== 'ok') return;
+  state.print = { q: $('#pQ').checked, a: $('#pA').checked, e: $('#pE').checked };
+  if (!state.print.q && !state.print.a && !state.print.e) { toast('印刷する内容を選んでください'); return; }
+  applyViewAndPrint(); save();
+  setTimeout(() => window.print(), 50);
+});
+
+/* 再練習 */
+let retryEach = 2;
+$('#btnRetry').addEventListener('click', () => {
+  $('#rCode').value = toCode(state); $('#rNums').value = ''; $('#rErr').textContent = '';
+  $$('#rEach button').forEach(b => b.classList.toggle('on', +b.dataset.v === retryEach));
+  $('#dlgRetry').showModal(); $('#rNums').focus();
+});
+$('#rEach').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  retryEach = +b.dataset.v; $$('#rEach button').forEach(x => x.classList.toggle('on', x === b));
+});
+$('#rGo').addEventListener('click', (e) => {
+  const parsed = fromCode($('#rCode').value);
+  const err = (m) => { e.preventDefault(); $('#rErr').textContent = m; };
+  if (!parsed) return err('コードの形が正しくありません。プリント下部のコードをそのまま入力してください。');
+  const src = { ...state, ...parsed };
+  const slots = buildSlots(src);
+  const nums = [...new Set(($('#rNums').value.match(/\d+/g) || []).map(Number))];
+  if (!nums.length) return err('問題番号を入れてください（例：3, 7, 12）');
+  const bad = nums.filter(n => n < 1 || n > slots.length);
+  if (bad.length) return err(`このプリントは${slots.length}問です。${bad.join(', ')} 番はありません。`);
+  const list = [];
+  for (const n of nums) for (let k = 0; k < retryEach; k++) list.push({ ...slots[n - 1] });
+  if (list.length > MAX_TOTAL) return err(`問題数が${MAX_TOTAL}問をこえます（${list.length}問）。1問につきの数を減らしてください。`);
+  state.retry = list; state.intOnly = parsed.intOnly;
+  if (state.view === 'p') state.view = 'q'; state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0; state.rerolls = {};
+  if (!/（(再練習|類題)）$/.test(state.title)) state.title = (state.title || '計算プリント') + '（類題）';
+  state.view = 'q';
+  update();
+  toast(`${nums.length}問をもとに、類題を${list.length}問作りました`);
+});
+
+/* おすすめセット */
+$('#presetSel').innerHTML = '<option value="">選んでください…</option>' + [G_ELEM, 1, 2, 3].map(g =>
+  `<optgroup label="${gradeName(g)}">${PRESETS.map((p, i) => (p.g === g ? `<option value="${i}">${esc(p.name)}（${Object.values(p.units).reduce((s, x) => s + (x.n || x), 0)}問）</option>` : '')).join('')}</optgroup>`).join('');
+$('#presetSel').addEventListener('change', (e) => {
+  const p = PRESETS[+e.target.value]; e.target.value = ''; if (!p) return;
+  changeSettings(() => {
+    Object.assign(state, presetState(p));
+    if (p.space) { state.cols = p.cols || 2; state.space = p.space; }
+    state.grade = p.g; state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0;
+    if (state.view === 'p') state.view = 'q';
+  });
+  toast(`おすすめセット「${p.name}」で作りました`);
+});
+
+/* お気に入り：kind 'set'＝設定だけ（開くたびに新しい問題）、'print'＝このプリントそのまま */
+const FKEY = 'kpm2-favs';
+function favs() { try { return JSON.parse(localStorage.getItem(FKEY) || '[]'); } catch (e) { return []; } }
+function saveFavs(list) { localStorage.setItem(FKEY, JSON.stringify(list)); renderFavs(); }
+function renderFavs() {
+  $('#favs').innerHTML = favs().map((f, i) =>
+    `<span class="fav ${f.kind === 'print' ? 'fixed' : ''}"><button data-i="${i}" title="${esc(f.desc)}${f.kind === 'print' ? '（いつも同じ問題）' : '（開くたびに新しい問題）'}">${f.kind === 'print' ? '<i class="pin">同</i>' : ''}${esc(f.name)}</button><button class="x" data-x="${i}" aria-label="${esc(f.name)}を削除">×</button></span>`).join('');
+}
+const favSettings = () => ({ counts: state.counts, types: state.types, cfgs: state.cfgs, terms: state.terms, level: state.level, intOnly: state.intOnly, order: state.order, cols: state.cols, space: state.space, title: state.title, score: state.score, variants: state.variants });
+$('#btnFavSave').addEventListener('click', () => {
+  if (!total() && !state.retry) { toast('単元を選んでから保存してください'); return; }
+  $('#favName').value = `${state.title} ${problems.length}問`.slice(0, 20);
+  $('#favErr').textContent = '';
+  $$('input[name="favKind"]').forEach(r => { r.checked = r.value === (state.retry ? 'print' : 'set'); r.disabled = !!state.retry && r.value === 'set'; });
+  $('#dlgFav').showModal(); $('#favName').select();
+});
+$('#favGo').addEventListener('click', (e) => {
+  const name = $('#favName').value.trim();
+  if (!name) { e.preventDefault(); $('#favErr').textContent = '名前を入れてください'; return; }
+  const kind = $('input[name="favKind"]:checked').value;
+  const f = { name, kind, desc: metaText(problems) };
+  if (kind === 'print') f.hash = shareHash(); else f.s = structuredClone(favSettings());
+  const list = favs(), at = list.findIndex(x => x.name === name);
+  if (at >= 0) {
+    if (!confirm(`「${name}」はすでにあります。上書きしますか？`)) { e.preventDefault(); return; }
+    list[at] = f;
+  } else list.push(f);
+  saveFavs(list); toast(at >= 0 ? `「${name}」を上書きしました` : 'お気に入りに保存しました');
+});
+function openFav(f) {
+  if (f.kind === 'print') {
+    location.hash = f.hash;
+    if (applyHash()) { if (state.view === 'p') state.view = 'q'; update(); toast(`「${f.name}」を開きました（保存したときと同じ問題）`); }
+    else toast('このお気に入りは開けませんでした');
+    return;
+  }
+  changeSettings(() => { Object.assign(state, { types: {}, cfgs: {}, terms: {}, variants: 1 }, structuredClone(f.s)); state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0; });
+  toast(`「${f.name}」を読み込みました（問題は新しく作成）`);
+}
+$('#favs').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const list = favs();
+  if (b.dataset.x !== undefined) {
+    const f = list[+b.dataset.x];
+    if (!confirm(`「${f.name}」を削除しますか？`)) return;
+    list.splice(+b.dataset.x, 1); saveFavs(list); return;
+  }
+  const f = list[+b.dataset.i]; if (f) openFav(f);
+});
+/* 共有：お気に入りを文字にして受け渡す */
+const FAV_HEAD = '計算プリント お気に入り:';
+$('#btnFavShare').addEventListener('click', () => {
+  const list = favs();
+  $('#favText').value = list.length ? FAV_HEAD + btoa(unescape(encodeURIComponent(JSON.stringify(list)))) : '';
+  $('#favText').placeholder = list.length ? '' : 'まだお気に入りがありません。受け取った文字をここに貼りつけてください。';
+  $('#favShareErr').textContent = '';
+  $('#dlgFavShare').showModal();
+});
+$('#favCopy').addEventListener('click', () => { if ($('#favText').value) copy($('#favText').value, 'お気に入りの共有用の文字をコピーしました'); });
+$('#favImport').addEventListener('click', () => {
+  const t = $('#favText').value.trim(), err = (m) => { $('#favShareErr').textContent = m; };
+  let got;
+  try { got = JSON.parse(decodeURIComponent(escape(atob(t.slice(t.indexOf(':') + 1).replace(/\s+/g, ''))))); } catch (e) { got = null; }
+  if (!t.startsWith(FAV_HEAD) || !Array.isArray(got)) return err('読み込めませんでした。受け取った文字をすべて、そのまま貼りつけてください。');
+  const ok = got.filter(f => f && typeof f.name === 'string' && (f.kind === 'print' ? typeof f.hash === 'string' : f.s && typeof f.s === 'object'));
+  const list = favs(); let add = 0, skip = 0;
+  for (const f of ok) {
+    if (list.some(x => x.name === f.name && JSON.stringify(x.s || x.hash) === JSON.stringify(f.s || f.hash))) { skip++; continue; }
+    let name = f.name.slice(0, 20), k = 2;
+    while (list.some(x => x.name === name)) name = `${f.name.slice(0, 17)}(${k++})`;
+    list.push({ name, kind: f.kind === 'print' ? 'print' : 'set', desc: String(f.desc || ''), ...(f.kind === 'print' ? { hash: f.hash } : { s: f.s }) });
+    add++;
+  }
+  saveFavs(list);
+  $('#dlgFavShare').close();
+  toast(add ? `${add}件のお気に入りを追加しました${skip ? `（同じもの${skip}件は省略）` : ''}` : 'すでに同じお気に入りがあります');
+});
+
+/* トースト */
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/* URL から読み込み */
+function applyHash() {
+  if (!location.hash) return false;
+  const p = new URLSearchParams(location.hash.slice(1));
+  const parsed = p.get('c') && fromCode(p.get('c'));
+  if (!parsed) return false;
+  Object.assign(state, parsed);
+  if (p.has('t')) state.title = p.get('t');
+  if (!state.retry) state.title = state.title === '苦手克服プリント' ? '計算プリント' : state.title.replace(/（(再練習|類題)）$/, '');
+  if (p.has('col')) state.cols = p.get('col') === '2' ? 2 : 1;
+  if (['d', 's', 'm', 'l'].includes(p.get('sp'))) state.space = p.get('sp');
+  if (p.has('sc')) state.score = p.get('sc') === '1';
+  state.step = stepFromRef(p.get('st'), state.ver);
+  state.variants = Math.min(VLETTERS.length - (state.variant || 0), Math.max(1, +p.get('vn') || 1));
+  for (const e of (p.get('vr') || '').split(',')) { const m = /^([1-3]):(\d+)\.(\d+)$/.exec(e); if (m) state.rerolls[`${m[1]}:${m[2]}`] = +m[3]; }
+  return true;
+}
+window.addEventListener('hashchange', () => {
+  if (location.hash.slice(1) === shareHash()) return;
+  if (applyHash()) update();
+});
+
+let fitTimer;
+window.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitPages, 80); });
+
+/* キーボード：Ctrl/⌘+P で印刷ダイアログ */
+window.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p' && !$('#dlgPrint').open) {
+    e.preventDefault(); $('#btnPrint').click();
+  }
+});
+
+if (!PRACTICE) $('#viewTabs .ptab').remove();
+applyHash();
+update();

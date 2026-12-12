@@ -1,0 +1,9 @@
+{
+  "name": "keisan-print-maker",
+  "private": true,
+  "description": "小学校の計算と中1〜中3「数と式」の計算プリントメーカー",
+  "scripts": {
+    "test": "node tests/run.js",
+    "test:full": "node tests/run.js --full"
+  }
+}
