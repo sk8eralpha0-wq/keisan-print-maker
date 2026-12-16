@@ -4,7 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>計算プリントメーカー</title>
-  <link rel="stylesheet" href="css/style.css?v=2026121176">
+  <meta name="description" content="小学校の計算と中1〜中3「数と式」の計算プリントを作り、印刷・自動採点ができるアプリ">
+  <meta name="theme-color" content="#2f5bd8">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="計算プリント">
+  <link rel="stylesheet" href="css/style.css?v=2026121677">
 </head>
 <body>
   <header class="topbar no-print">
@@ -198,16 +206,22 @@
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
-  <script src="js/math.js?v=2026121176"></script>
-  <script src="js/expr.js?v=2026121176"></script>
-  <script src="js/units.js?v=2026121176"></script>
-  <script src="js/drills.js?v=2026121176"></script>
-  <script src="js/elem.js?v=2026121176"></script>
-  <script src="js/elem2.js?v=2026121176"></script>
-  <script src="js/grade.js?v=2026121176"></script>
-  <script src="js/code.js?v=2026121176"></script>
-  <script src="js/presets.js?v=2026121176"></script>
-  <script src="js/steps.js?v=2026121176"></script>
-  <script src="js/app.js?v=2026121176"></script>
+  <script src="js/math.js?v=2026121677"></script>
+  <script src="js/expr.js?v=2026121677"></script>
+  <script src="js/units.js?v=2026121677"></script>
+  <script src="js/drills.js?v=2026121677"></script>
+  <script src="js/elem.js?v=2026121677"></script>
+  <script src="js/elem2.js?v=2026121677"></script>
+  <script src="js/grade.js?v=2026121677"></script>
+  <script src="js/code.js?v=2026121677"></script>
+  <script src="js/presets.js?v=2026121677"></script>
+  <script src="js/steps.js?v=2026121677"></script>
+  <script src="js/app.js?v=2026121677"></script>
+  <script>
+    // アプリとしてインストールでき、ネットがなくても開けるようにする（https か localhost のときだけ）
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+      addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    }
+  </script>
 </body>
 </html>
