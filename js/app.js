@@ -25,7 +25,7 @@ const ELEM_GROUPS = [
 ];
 /** 単元一覧に出す単元（小学はまとまりで絞りこめる） */
 const DEFAULT = {
-  counts: { A: 5, B: 5, C: 5, D: 5 },
+  counts: {},
   level: '1', intOnly: true, order: 'G',
   cols: 1, space: 'm', title: '計算プリント', score: true, showAns: false,
   types: {}, cfgs: {}, terms: {},
@@ -48,6 +48,9 @@ function load() {
   try { s = JSON.parse(localStorage.getItem('kpm2-state') || '{}'); } catch (e) { /* ignore */ }
   const st = { ...structuredClone(DEFAULT), ...s };
   if (!st.seed) st.seed = newSeed();
+  // 開いたときは、単元を何も選んでいない状態から始める（前回の選択・ステップ・類題は持ちこさない。用紙やレベルの設定は残す）
+  // 共有リンク・保存したリンク（#c=…）で開いたときは、このあと applyHash がその選択を入れる
+  Object.assign(st, { counts: {}, types: {}, cfgs: {}, terms: {}, retry: null, step: null, rerolls: {}, variant: 0, title: DEFAULT.title });
   for (const id of Object.keys(st.counts)) if (!UNIT_BY_ID[id]) delete st.counts[id];
   if (st.retry && st.retry.some(x => !UNIT_BY_ID[x.u])) st.retry = null;
   // 題名は入力しない（ステップ・おすすめセット・類題では自動でつく）。以前に入力した題名は戻す
@@ -253,9 +256,9 @@ function emptyHTML() {
   return `<div class="empty">
       <div class="empty-icon" aria-hidden="true">📝</div>
       <h3>まだ問題がありません</h3>
-      <p>左の <b>おすすめセット</b> から選ぶか、<b>単元</b> にチェックを入れると、ここにプリントが表示されます。</p>
+      <p>左で <b>ステップ</b>・<b>単元</b>・<b>セット</b> のどれかを選ぶと、ここにプリントが表示されます。</p>
       <ol>
-        <li>学年のタブから単元を選び、問題数を決める</li>
+        <li>「ステップ学習」で段階を選ぶか、「単元を選ぶ」で単元と問題数を決める</li>
         <li>レベルと用紙のレイアウトを選ぶ</li>
         <li>右上の <b>印刷・PDF</b> で印刷する</li>
       </ol>
