@@ -109,9 +109,20 @@ function stepBox() {
         : `<span class="sb-ex sb-flow">${[ex.q, ...ex.steps].map(x => `<span>${x}</span>`).join('')}<span class="sb-ans"><b>答</b>${ex.a}</span></span>`}</div>
     </div>`;
 }
+/** ドリルの答えの（　）の幅（mm）。答えの長さに合わせて広げる（連立方程式・√・分数など）。赤字の答えを出しても出さなくても同じ幅 */
+function dboxW(p) {
+  const n = String(p.a).replace(/<[^>]+>/g, '').replace(/\s+/g, '').length;
+  return Math.min(70, Math.max(15, Math.round(n * 2.7 + 4)));
+}
+/** 用紙の1問の高さと行数。ドリル（答えだけ）で連立方程式など2行の問題があるときは、行を高くして行数を減らす */
+function spaceFor(problems) {
+  const sp = SPACE[state.space];
+  if (!sp.drill || !problems.some(p => String(p.q).includes('class="sys"'))) return sp;
+  return { ...sp, h: 19, rows: Math.floor(sp.rows * sp.h / 19) };
+}
 function renderQuestions(S) {
   const { problems } = S;
-  const sp = SPACE[state.space], cols = +state.cols;
+  const sp = spaceFor(problems), cols = +state.cols;
   const per = sp.rows * cols;
   // 例題の枠のぶん、1枚目は行を減らす
   const box = stepBox();
@@ -135,7 +146,7 @@ function renderQuestions(S) {
       prev = p.ins;
       if (sp.drill) return `<div class="prob drill" data-i="${p.n - 1}" data-v="${S.v}">
           <div class="pnum">(${p.n})</div>
-          <div class="pbody">${showIns && p.ins ? `<div class="pins">${p.ins}</div>` : ''}<div class="drow"><div class="pq">${p.q}</div><span class="dbox"><span class="pans">${p.a}</span></span></div></div>
+          <div class="pbody">${showIns && p.ins ? `<div class="pins">${p.ins}</div>` : ''}<div class="drow"><div class="pq">${p.q}</div><span class="dbox" style="--bw:${dboxW(p)}mm"><span class="pans">${p.a}</span></span></div></div>
           <button class="reroll no-print" title="この問題だけ作り直す" aria-label="${p.n}番を作り直す">↻</button>
         </div>`;
       return `<div class="prob" data-i="${p.n - 1}" data-v="${S.v}">
@@ -226,7 +237,7 @@ function renderSheets() {
   $('#cntE').textContent = cnt('e') + '枚';
   if (PRACTICE) $('#cntP').textContent = problems.length + '問';
   $('#codeText').textContent = toCode(state);
-  const per = SPACE[state.space].rows * state.cols;
+  const per = spaceFor(problems).rows * state.cols;
   const sheets = Math.ceil(Math.max(problems.length, 1) / per);
   $('#pageInfo').textContent = `問題用紙は1枚に${per}問まで入ります（いまは ${sets.length > 1 ? `${sets.length}種類 × ${sheets}枚` : `${sheets}枚`}）。`;
   $('#codeText').closest('.code-chip').classList.toggle('multi', sets.length > 1);
@@ -356,6 +367,10 @@ function renderPanel() {
     $('#units').innerHTML = ELEM_GROUPS.map(([k, ids]) => `<li class="ugroup">${k}</li>` + ids.map(id => unitItem(UNIT_BY_ID[id])).join('')).join('');
   } else $('#units').innerHTML = visibleUnits().map(unitItem).join('');
   $('#total').textContent = total();
+  // 解除ボタン：何も選んでいないときは押せない。ほかの学年などにも選択があるときだけ「表示中だけ解除」を出す
+  const inView = visibleUnits().reduce((s, u) => s + (state.counts[u.id] || 0), 0);
+  $('#btnClear').disabled = !total();
+  $('#btnClearView').hidden = !(inView && inView < total());
   $$('#levels button').forEach(b => b.classList.toggle('on', b.dataset.lv === String(state.level)));
   $('#lvDesc').textContent = LV_DESC[state.level];
   $('#optInt').checked = state.intOnly;
@@ -654,7 +669,16 @@ $('#modeTabs').addEventListener('click', (e) => {
   state.mode = b.dataset.m; renderPanel(); save();
   $('#panel').scrollTop = 0;
 });
-$('#btnClear').addEventListener('click', () => changeSettings(() => { state.counts = {}; }));
+/** 単元の選択を解除する（ids がなければすべて）。まちがえて押したときのために「元に戻す」を出す */
+function clearCounts(ids) {
+  const before = { ...state.counts };
+  const n = Object.entries(before).filter(([id, v]) => v && (!ids || ids.includes(id))).length;
+  if (!n) return;
+  changeSettings(() => { state.counts = ids ? Object.fromEntries(Object.entries(before).filter(([id]) => !ids.includes(id))) : {}; });
+  toast(`${n}単元の選択を解除しました`, '元に戻す', () => changeSettings(() => { state.counts = before; }));
+}
+$('#btnClear').addEventListener('click', () => clearCounts(null));
+$('#btnClearView').addEventListener('click', () => clearCounts(visibleUnits().map(u => u.id)));
 $('#quick').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   const N = +b.dataset.n;
@@ -912,9 +936,16 @@ $('#favImport').addEventListener('click', () => {
 
 /* トースト */
 let toastTimer;
-function toast(msg) {
+/** お知らせを出す。label・fn があれば、押せるボタン（例：元に戻す）をつけて少し長く出す */
+function toast(msg, label, fn) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  if (label) {
+    const b = document.createElement('button'); b.className = 'toast-act'; b.textContent = label;
+    b.addEventListener('click', () => { t.classList.remove('show'); fn(); });
+    t.append(b);
+  }
+  t.classList.toggle('act', !!label);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), label ? 6000 : 2200);
 }
 
 /* URL から読み込み */

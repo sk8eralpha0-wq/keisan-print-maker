@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="計算プリント">
-  <link rel="stylesheet" href="css/style.css?v=2026121677">
+  <link rel="stylesheet" href="css/style.css?v=2026121678">
 </head>
 <body>
   <header class="topbar no-print">
@@ -79,7 +79,7 @@
         <div class="units-sticky">
         <div class="units-foot">
           <span>合計 <b id="total">0</b> 問 <small>（40問まで）</small></span>
-          <button id="btnClear" class="link">選択をすべて解除</button>
+          <span class="clears"><button id="btnClearView" class="btn-clear" title="いま一覧に出ている単元の選択だけを解除します">表示中だけ解除</button><button id="btnClear" class="btn-clear" title="ほかの学年・まとまりの選択もふくめて、すべて解除します">✕ すべて解除</button></span>
         </div>
         <div class="quick-row"><span class="mini" title="選んでいる単元に、問題数を均等に割り振ります">合計をそろえる</span>
           <div class="quick" id="quick"><button data-n="10">10問</button><button data-n="20">20問</button><button data-n="30">30問</button><button data-n="40">40問</button></div>
@@ -206,17 +206,17 @@
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
-  <script src="js/math.js?v=2026121677"></script>
-  <script src="js/expr.js?v=2026121677"></script>
-  <script src="js/units.js?v=2026121677"></script>
-  <script src="js/drills.js?v=2026121677"></script>
-  <script src="js/elem.js?v=2026121677"></script>
-  <script src="js/elem2.js?v=2026121677"></script>
-  <script src="js/grade.js?v=2026121677"></script>
-  <script src="js/code.js?v=2026121677"></script>
-  <script src="js/presets.js?v=2026121677"></script>
-  <script src="js/steps.js?v=2026121677"></script>
-  <script src="js/app.js?v=2026121677"></script>
+  <script src="js/math.js?v=2026121678"></script>
+  <script src="js/expr.js?v=2026121678"></script>
+  <script src="js/units.js?v=2026121678"></script>
+  <script src="js/drills.js?v=2026121678"></script>
+  <script src="js/elem.js?v=2026121678"></script>
+  <script src="js/elem2.js?v=2026121678"></script>
+  <script src="js/grade.js?v=2026121678"></script>
+  <script src="js/code.js?v=2026121678"></script>
+  <script src="js/presets.js?v=2026121678"></script>
+  <script src="js/steps.js?v=2026121678"></script>
+  <script src="js/app.js?v=2026121678"></script>
   <script>
     // アプリとしてインストールでき、ネットがなくても開けるようにする（https か localhost のときだけ）
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
