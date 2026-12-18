@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="計算プリント">
-  <link rel="stylesheet" href="css/style.css?v=2026121679">
+  <link rel="stylesheet" href="css/style.css?v=2026121980">
 </head>
 <body>
   <header class="topbar no-print">
@@ -77,6 +77,7 @@
         <p class="hint" id="unitsHint"></p>
         <ul class="units" id="units"></ul>
         <div class="units-sticky">
+        <div class="sel-list" id="selList" aria-label="選んでいる単元"></div>
         <div class="units-foot">
           <span>合計 <b id="total">0</b> 問 <small>（40問まで）</small></span>
           <span class="clears"><button id="btnClearView" class="btn-clear" title="いま一覧に出ている単元の選択だけを解除します">表示中だけ解除</button><button id="btnClear" class="btn-clear" title="ほかの学年・まとまりの選択もふくめて、すべて解除します">✕ すべて解除</button></span>
@@ -88,8 +89,11 @@
       </section>
 
 
-      <section class="card">
+      <section class="card" id="paperCard">
         <h2><span class="step" data-unit-only>3</span>用紙と印刷の形</h2>
+        <label class="ptitle-row"><span class="mini">題名 <small>空欄なら印刷しません</small></span>
+          <input type="text" id="optTitle" maxlength="30" autocomplete="off" placeholder="例：分数の計算リハビリ①"></label>
+        <label class="switch"><input type="checkbox" id="optMeta"><span></span>学年・レベル・単元名を印刷する<small>（オフ：問題数だけ）</small></label>
         <div class="row2">
           <div><span class="mini">1ページの列</span>
             <div class="seg small" id="optCols"><button data-v="1">1列</button><button data-v="2">2列</button></div></div>
@@ -117,6 +121,8 @@
         <label class="switch compact sheet-only" title="問題用紙に答えを赤字で表示します（先生の採点用。印刷にも出ます）"><input type="checkbox" id="optAns"><span></span>答えを赤字で表示</label>
         <div class="grow"></div>
         <div class="code-chip" title="プリントの下にも印刷されます。このコードがあれば、同じプリントや類題をいつでも作れます">コード <b id="codeText"></b><button id="btnCopyCode" class="icon" aria-label="コードをコピー">⧉</button></div>
+        <button id="btnPaper" class="btn ghost small" title="左の「用紙と印刷の形」を開きます">📄 用紙</button>
+        <button id="btnUndo" class="btn ghost small" title="直前の変更を元に戻します（⌘Z / Ctrl+Z）" disabled>↶ 元に戻す</button>
         <button id="btnNew" class="btn accent" title="同じ条件のまま、数字を変えた問題に作り直します">🎲 別の問題にする</button>
       </div>
       <div class="banner no-print" id="retryBanner" hidden>
@@ -206,17 +212,17 @@
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
-  <script src="js/math.js?v=2026121679"></script>
-  <script src="js/expr.js?v=2026121679"></script>
-  <script src="js/units.js?v=2026121679"></script>
-  <script src="js/drills.js?v=2026121679"></script>
-  <script src="js/elem.js?v=2026121679"></script>
-  <script src="js/elem2.js?v=2026121679"></script>
-  <script src="js/grade.js?v=2026121679"></script>
-  <script src="js/code.js?v=2026121679"></script>
-  <script src="js/presets.js?v=2026121679"></script>
-  <script src="js/steps.js?v=2026121679"></script>
-  <script src="js/app.js?v=2026121679"></script>
+  <script src="js/math.js?v=2026121980"></script>
+  <script src="js/expr.js?v=2026121980"></script>
+  <script src="js/units.js?v=2026121980"></script>
+  <script src="js/drills.js?v=2026121980"></script>
+  <script src="js/elem.js?v=2026121980"></script>
+  <script src="js/elem2.js?v=2026121980"></script>
+  <script src="js/grade.js?v=2026121980"></script>
+  <script src="js/code.js?v=2026121980"></script>
+  <script src="js/presets.js?v=2026121980"></script>
+  <script src="js/steps.js?v=2026121980"></script>
+  <script src="js/app.js?v=2026121980"></script>
   <script>
     // アプリとしてインストールでき、ネットがなくても開けるようにする（https か localhost のときだけ）
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
