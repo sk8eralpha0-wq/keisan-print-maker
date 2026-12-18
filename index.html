@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="計算プリント">
-  <link rel="stylesheet" href="css/style.css?v=2026121980">
+  <link rel="stylesheet" href="css/style.css?v=2026121981">
 </head>
 <body>
   <header class="topbar no-print">
@@ -47,13 +47,16 @@
 
       <section class="card" data-mode="quick">
         <h2>おすすめセット・お気に入り</h2>
-        <label class="preset-row"><span class="mini">おすすめセット</span>
-          <select id="presetSel" aria-label="おすすめセット"></select></label>
+        <span class="mini">おすすめセット <small>押すとすぐにプリントができます</small></span>
+        <div class="seg small" id="presetGrades" aria-label="おすすめセットの学年"></div>
+        <div class="preset-cards" id="presetCards"></div>
         <div class="fav-head">
           <span>お気に入り</span>
           <span><button id="btnFavShare" class="link" title="お気に入りをほかの先生と受け渡しします">共有</button>　<button id="btnFavSave" class="link" title="今のプリントをお気に入りに保存します">＋ 今のプリントを保存</button></span>
         </div>
         <div id="favs" class="favs"></div>
+        <div class="fav-head hist-head"><span>最近印刷したプリント <small>（同じ問題で開きます）</small></span></div>
+        <ul id="hist" class="hist"></ul>
       </section>
 
       <section class="card" data-mode="unit">
@@ -98,7 +101,7 @@
           <div><span class="mini">1ページの列</span>
             <div class="seg small" id="optCols"><button data-v="1">1列</button><button data-v="2">2列</button></div></div>
           <div><span class="mini">計算を書くスペース</span>
-            <div class="seg small" id="optSpace"><button data-v="d" title="答えを書く欄だけ。1枚に30問（2列）">答えだけ</button><button data-v="s" title="2列で1枚に20問">せまい</button><button data-v="m">ふつう</button><button data-v="l">広い</button></div></div>
+            <div class="seg small" id="optSpace"><button data-v="a" title="問題に合わせて広さを決めます。問題が少ないときは用紙いっぱいに広げます">おまかせ</button><button data-v="d" title="答えを書く欄だけ。1枚に30問（2列）">答えだけ</button><button data-v="s" title="2列で1枚に20問">せまい</button><button data-v="m">ふつう</button><button data-v="l">広い</button></div></div>
         </div>
         <div><span class="mini">問題の並び</span>
           <div class="seg small" id="optOrder"><button data-v="G">単元ごと</button><button data-v="S">ばらばら</button></div></div>
@@ -121,8 +124,8 @@
         <label class="switch compact sheet-only" title="問題用紙に答えを赤字で表示します（先生の採点用。印刷にも出ます）"><input type="checkbox" id="optAns"><span></span>答えを赤字で表示</label>
         <div class="grow"></div>
         <div class="code-chip" title="プリントの下にも印刷されます。このコードがあれば、同じプリントや類題をいつでも作れます">コード <b id="codeText"></b><button id="btnCopyCode" class="icon" aria-label="コードをコピー">⧉</button></div>
-        <button id="btnPaper" class="btn ghost small" title="左の「用紙と印刷の形」を開きます">📄 用紙</button>
-        <button id="btnUndo" class="btn ghost small" title="直前の変更を元に戻します（⌘Z / Ctrl+Z）" disabled>↶ 元に戻す</button>
+        <button id="btnPaper" class="btn ghost small" title="左の「用紙と印刷の形」を開きます" aria-label="用紙の設定">📄<span class="lg"> 用紙</span></button>
+        <button id="btnUndo" class="btn ghost small" title="直前の変更を元に戻します（⌘Z / Ctrl+Z）" aria-label="元に戻す" disabled>↶<span class="lg"> 元に戻す</span></button>
         <button id="btnNew" class="btn accent" title="同じ条件のまま、数字を変えた問題に作り直します">🎲 別の問題にする</button>
       </div>
       <div class="banner no-print" id="retryBanner" hidden>
@@ -210,19 +213,25 @@
     </form>
   </dialog>
 
+  <div class="mbar no-print" id="mbar">
+    <span>合計 <b id="mTotal">0</b> 問</span>
+    <button id="mSet" class="btn ghost small">⚙ 設定</button>
+    <button id="mGo" class="btn primary small">プリントを見る ↓</button>
+  </div>
+
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
-  <script src="js/math.js?v=2026121980"></script>
-  <script src="js/expr.js?v=2026121980"></script>
-  <script src="js/units.js?v=2026121980"></script>
-  <script src="js/drills.js?v=2026121980"></script>
-  <script src="js/elem.js?v=2026121980"></script>
-  <script src="js/elem2.js?v=2026121980"></script>
-  <script src="js/grade.js?v=2026121980"></script>
-  <script src="js/code.js?v=2026121980"></script>
-  <script src="js/presets.js?v=2026121980"></script>
-  <script src="js/steps.js?v=2026121980"></script>
-  <script src="js/app.js?v=2026121980"></script>
+  <script src="js/math.js?v=2026121981"></script>
+  <script src="js/expr.js?v=2026121981"></script>
+  <script src="js/units.js?v=2026121981"></script>
+  <script src="js/drills.js?v=2026121981"></script>
+  <script src="js/elem.js?v=2026121981"></script>
+  <script src="js/elem2.js?v=2026121981"></script>
+  <script src="js/grade.js?v=2026121981"></script>
+  <script src="js/code.js?v=2026121981"></script>
+  <script src="js/presets.js?v=2026121981"></script>
+  <script src="js/steps.js?v=2026121981"></script>
+  <script src="js/app.js?v=2026121981"></script>
   <script>
     // アプリとしてインストールでき、ネットがなくても開けるようにする（https か localhost のときだけ）
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
