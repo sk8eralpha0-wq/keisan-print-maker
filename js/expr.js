@@ -186,7 +186,44 @@ function exprProblem(ins, node) {
     let d = v.d; while (d % 2 === 0) d /= 2; while (d % 5 === 0) d /= 5;
     if (d !== 1) retry();
   }
-  return { ins, q: fe(node), a: fn(v, 'bare', dec), steps: evalSteps(node), mis: exprMistakes(node, v, dec) };
+  return { ins, q: fe(node), a: fn(v, 'bare', dec), steps: [...exprHints(node), ...evalSteps(node)], mis: exprMistakes(node, v, dec) };
+}
+/** くわしい解説：式の形から、気をつけるところを3つまで選ぶ */
+function exprHints(node) {
+  const f = {};
+  const neg = (t) => t.k === 'n' && t.v.n < 0;
+  const walk = (n, inSum) => {
+    switch (n.k) {
+      case 's':
+        n.items.forEach((it, i) => {
+          if (i > 0 && neg(it.t)) f[it.s < 0 ? 'subNeg' : 'addNeg'] = true;
+          if (it.t.k === 'n' && !it.t.v.isInt && !it.t.dec) f.fracAdd = (f.fracAdd || 0) + 1;
+          if (it.t.k === 'p' || it.t.k === 'w') f.order = true;
+          walk(it.t, true);
+        });
+        break;
+      case 'p':
+        if (n.items.some(it => neg(it.t) || (it.t.k === 'w' && neg(it.t.b)))) f.sign = true;
+        if (n.items.some(it => it.o === '÷')) f.div = true;
+        if (n.items.some(it => it.t.k === '(')) f.order = f.order || inSum;
+        n.items.forEach(it => walk(it.t, inSum));
+        break;
+      case 'n': if (!n.v.isInt && !n.dec) f.frac = true; break;
+      case 'w': f.pow = true; walk(n.b, inSum); break;
+      case '(': f.par = true; walk(n.x, inSum); break;
+      case 'f': walk(n.a, inSum); walk(n.b, inSum); break;
+    }
+  };
+  walk(node, false);
+  const out = [];
+  if (f.order || (f.par && f.pow)) out.push('計算の順番：累乗 → かっこの中 → ×・÷ → ＋・− の順に計算します');
+  if (f.pow) out.push('累乗は、かける数の範囲に注意：−3² ＝ −(3×3) ＝ −9、(−3)² ＝ (−3)×(−3) ＝ 9');
+  if (f.sign) out.push('×・÷ の答えの符号は先に決めます：負の数が偶数個なら ＋、奇数個なら −');
+  if (f.subNeg) out.push('−(−a) は ＋a になります（負の数をひくのは、正の数をたすのと同じ）');
+  if (f.addNeg) out.push('＋(−a) は −a になります（かっこをはずして、ひき算として計算）');
+  if (f.div && f.frac) out.push('÷ は、わる数の逆数をかけるかけ算になおせます');
+  if (f.fracAdd >= 2) out.push('分母がちがう分数は、分母をそろえて（通分して）から分子を計算します');
+  return out.slice(0, 3).map(dh);
 }
 
 /* ---------- よくある間違い（答えと照らし合わせてヒントを出す） ----------

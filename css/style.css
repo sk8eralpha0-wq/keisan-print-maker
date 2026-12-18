@@ -588,3 +588,6 @@ body.is-empty #btnUndo, body.is-empty #btnPaper { visibility: visible; }
 body.view-e:not(.is-empty) .exp-only { display: inline-flex !important; }
 .ew .em.edt { font-size: 11pt; color: #333; }
 .ew .ewhy { grid-column: 2; font-family: var(--sans); font-size: 7.5pt; line-height: 1.4; color: #555; background: #f3f5f8; border-left: .6mm solid #9aa3b5; padding: .5mm 1.8mm; margin: -.2mm 0 .6mm; white-space: normal; }
+.ew .ewhy.ehint { grid-column: 1 / -1; background: #fff8e1; border-left-color: #e0a800; margin: 0 0 .8mm; }
+.ew .ewhy.ehint::before { content: 'ポイント '; font-weight: 700; color: #8a6200; }
+.ew .ewhy.edtn { grid-column: 1 / -1; background: none; border-left-color: #c5cbd6; color: #444; }

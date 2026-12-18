@@ -77,6 +77,10 @@ const op = H.op;
 const lbl = (t) => TXT ? '' : `<span class="lbl">${t}</span>`;
 /** くわしい解説のときだけ出す途中の式（ふつうの解説では出さない） */
 const dt = (t, body) => `<i class="dt"></i>${lbl(t)}${body}`;
+/** くわしい解説のときだけ、式の前に出す考え方のヒント */
+const dh = (t) => `<i class="dh"></i>${t}`;
+/** くわしい解説だけの行か */
+const isDetailStep = (s) => s.startsWith('<i class="dt">') || s.startsWith('<i class="dh">');
 
 function decBody(q) {
   const v = Math.abs(q.n) / q.d;

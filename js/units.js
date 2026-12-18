@@ -606,8 +606,21 @@ function elimSteps(e1, e2) {
   const keepC = c1 * k1 + (add ? 1 : -1) * c2 * k2;
   const kv = elimX ? 'y' : 'x', ov = elimX ? 'x' : 'y', kval = elimX ? y : x, oval = elimX ? x : y;
   const desc = `①${k1 > 1 ? '×' + k1 : ''} ${add ? '＋' : '−'} ②${k2 > 1 ? '×' + k2 : ''} より`;
-  const steps = [lbl(desc) + fp(P.v(kv, keepCoef)) + op('=') + fn(keepC, 'bare')];
+  // くわしい解説：係数をそろえた2つの式と、もう一方の文字に数を入れた式
+  const steps = [];
+  const sc = (e, k) => e.map(c => c * k);
+  if (k1 > 1 || k2 > 1) {
+    steps.push(dt(`${ov}の係数の数をそろえる：①${k1 > 1 ? '×' + k1 : ''}`, lin2(sc(e1, k1))));
+    steps.push(dt(`②${k2 > 1 ? '×' + k2 : ''}`, lin2(sc(e2, k2))));
+  }
+  steps.push(dt(`${ov}の係数の符号が${add ? 'ちがうので、2つの式をたすと' : '同じなので、2つの式をひくと'}${ov}が消える`, ''));
+  steps.push(lbl(desc) + fp(P.v(kv, keepCoef)) + op('=') + fn(keepC, 'bare'));
   if (keepCoef !== 1) steps.push(xEq(kval, kv));
+  const kn = (c, lead) => (Math.abs(c) === 1 ? '' : Math.abs(c) + op('×')) + fn(kval, 'paren'); // 係数×(わかった数)
+  const subst = elimX
+    ? fp(P.v('x', a1)) + op(b1 < 0 ? MINUS : '+') + kn(b1)
+    : (a1 < 0 ? MINUS : '') + kn(a1) + op(b1 < 0 ? MINUS : '+') + fp(P.v('y', Math.abs(b1)));
+  steps.push(dt(`①の${kv}に ${fn(kval, 'bare')} を入れる`, subst + op('=') + fn(c1, 'bare')));
   steps.push(lbl(`${kv} ＝ ${fn(kval, 'bare')} を①に代入して`) + xEq(oval, ov));
   return { x, y, steps };
 }

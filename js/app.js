@@ -127,7 +127,7 @@ function autoSpace(problems) {
   if (problems.some(p => /class="(sys|hs)/.test(p.q))) return 'l';
   // 途中式の数＋方程式・因数分解など、書いて考える単元の重み
   const W = { I: 1.5, F: 1.5, R: 1.5, M: 1, P: 1 };
-  const avg = problems.reduce((s, p) => s + (p.steps || []).filter(x => !x.startsWith('<i class="dt">')).length + (W[p.u] || 0), 0) / problems.length;
+  const avg = problems.reduce((s, p) => s + (p.steps || []).filter(x => !isDetailStep(x)).length + (W[p.u] || 0), 0) / problems.length;
   return avg <= 1.6 ? 's' : avg <= 3.5 ? 'm' : 'l';
 }
 function spaceFor(problems) {
@@ -222,6 +222,7 @@ function explainItem(p) {
   const used = new Set();
   let prevDt = false;
   const steps = (p.steps || []).map(s => {
+    if (s.startsWith('<i class="dh"></i>')) return detail ? `<div class="ewhy ehint">${s.slice(18)}</div>` : '';
     const isDt = s.startsWith('<i class="dt"></i>');
     if (isDt && !detail) return '';
     if (isDt) s = s.slice(18);
@@ -233,6 +234,7 @@ function explainItem(p) {
       const w = WHY.find(([re]) => re.test(l.replace(/<[^>]+>/g, '')));
       if (w && !used.has(w[1])) { used.add(w[1]); why = `<div class="ewhy">${w[1]}</div>`; }
     }
+    if (isDt && !body) return `<div class="ewhy edtn">${l}</div>`; // 式のない説明は、幅いっぱいに
     return row(l, body, isDt ? 'edt' : '') + why;
   }).join('');
   return `<div class="eitem"><div class="ehead"><span class="pnum">(${p.n})</span><span class="eins">${p.ins}</span></div>` +
