@@ -281,7 +281,7 @@ function stepExample(ti, si) {
   let best = null;
   for (let k = 0; k < 40; k++) {
     const p = makeProblem(s.u, s.l, s.t, s.cfg, [4242, ti, si, k], { int: true, n: s.n, ver: RULE_VER }, null);
-    const steps = (p.steps || []).filter(x => x !== p.a && x !== op('=') + p.a);
+    const steps = (p.steps || []).filter(x => x !== p.a && x !== op('=') + p.a && !x.startsWith('<i class="dt">'));
     const ex = { q: p.qe || p.q, steps, a: p.a };
     if (!best || (!best.steps.length && steps.length)) best = ex; // 見つからなければ、途中式のある最初の問題
     if ((text(p.q).includes(MINUS) || UNIT_BY_ID[s.u].g === G_ELEM) && text(p.a) !== '0' && steps.length && text(p.q).length <= 22) return ex;

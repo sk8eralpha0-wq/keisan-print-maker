@@ -582,3 +582,9 @@ body.is-empty #btnUndo, body.is-empty #btnPaper { visibility: visible; }
 /* 計算スペースは6つになったので、列の選択の下に置く */
 .row2 { grid-template-columns: 1fr; }
 .row2 #optCols { max-width: 160px; }
+
+/* ---------- くわしい解説 ---------- */
+.exp-only { display: none !important; }
+body.view-e:not(.is-empty) .exp-only { display: inline-flex !important; }
+.ew .em.edt { font-size: 11pt; color: #333; }
+.ew .ewhy { grid-column: 2; font-family: var(--sans); font-size: 7.5pt; line-height: 1.4; color: #555; background: #f3f5f8; border-left: .6mm solid #9aa3b5; padding: .5mm 1.8mm; margin: -.2mm 0 .6mm; white-space: normal; }

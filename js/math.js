@@ -75,6 +75,8 @@ const H = {
 };
 const op = H.op;
 const lbl = (t) => TXT ? '' : `<span class="lbl">${t}</span>`;
+/** くわしい解説のときだけ出す途中の式（ふつうの解説では出さない） */
+const dt = (t, body) => `<i class="dt"></i>${lbl(t)}${body}`;
 
 function decBody(q) {
   const v = Math.abs(q.n) / q.d;

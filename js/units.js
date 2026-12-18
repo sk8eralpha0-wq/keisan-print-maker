@@ -47,8 +47,17 @@ function linSteps(L, R, v = 'x') {
   if (A.isZero) retry();
   const sol = B.div(A), steps = [];
   const isAxB = L.size === 1 && !L.coef({ [v]: 1 }).isZero && R.size <= 1 && R.coef({ [v]: 1 }).isZero;
-  if (!isAxB) steps.push(lbl('移項して') + fp(P.v(v, A)) + op('=') + fn(B, 'bare'));
-  if (!A.eq(1)) steps.push(lbl(`両辺を${fn(A, 'bare')}でわって`) + xEq(sol, v));
+  if (!isAxB) {
+    // くわしい解説：文字の項を左辺、数の項を右辺に集めた式（移項した項は符号が変わる）
+    const xs = [L.coef({ [v]: 1 }), R.coef({ [v]: 1 }).neg()].filter(c => !c.isZero).map(c => P.v(v, c));
+    const cs = [R.coef(), L.coef().neg()].filter(c => !c.isZero).map(c => P.c(c));
+    if (xs.length > 1 || cs.length > 1) steps.push(dt(`${v}の項を左辺に、数の項を右辺に移す（移した項は符号が変わる）`, (xs.length ? seqH(xs) : '0') + op('=') + (cs.length ? seqH(cs) : '0')));
+    steps.push(lbl('移項して') + fp(P.v(v, A)) + op('=') + fn(B, 'bare'));
+  }
+  if (!A.eq(1)) {
+    steps.push(dt(`${v}の係数を1にするため、両辺を同じ数でわる`, fp(P.v(v, A)) + op('÷') + fn(A, 'paren') + op('=') + fn(B, 'bare') + op('÷') + fn(A, 'paren')));
+    steps.push(lbl(`両辺を${fn(A, 'bare')}でわって`) + xEq(sol, v));
+  }
   return { sol, steps };
 }
 

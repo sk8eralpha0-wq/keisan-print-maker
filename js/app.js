@@ -27,7 +27,7 @@ const ELEM_GROUPS = [
 const DEFAULT = {
   counts: {},
   level: '1', intOnly: true, order: 'G',
-  cols: 1, space: 'a', title: '計算プリント', ptitle: '', meta: true, score: true, showAns: false,
+  cols: 1, space: 'a', title: '計算プリント', ptitle: '', meta: true, expDetail: false, score: true, showAns: false,
   types: {}, cfgs: {}, terms: {},
   seed: 0, ver: RULE_VER, rerolls: {}, retry: null, variant: 0, variants: 1, step: null, stepTip: true,
   grade: 1, view: 'q', print: { q: true, a: true, e: false },
@@ -127,7 +127,7 @@ function autoSpace(problems) {
   if (problems.some(p => /class="(sys|hs)/.test(p.q))) return 'l';
   // 途中式の数＋方程式・因数分解など、書いて考える単元の重み
   const W = { I: 1.5, F: 1.5, R: 1.5, M: 1, P: 1 };
-  const avg = problems.reduce((s, p) => s + (p.steps || []).length + (W[p.u] || 0), 0) / problems.length;
+  const avg = problems.reduce((s, p) => s + (p.steps || []).filter(x => !x.startsWith('<i class="dt">')).length + (W[p.u] || 0), 0) / problems.length;
   return avg <= 1.6 ? 's' : avg <= 3.5 ? 'm' : 'l';
 }
 function spaceFor(problems) {
@@ -191,12 +191,49 @@ function renderAnswers(S) {
     return wrapPage(header('a', S) + `<div class="agrid" style="grid-template-rows:repeat(${rows}, auto)">${cells}</div>` + footer(S, pi + 1, pages.length));
   }).join('');
 }
-/** 解説1問分：左の列に「何をしたか」、右の列に式をそろえて書く */
+/** くわしい解説で、操作のそばに出す「なぜそうするか」（左の言葉で見分ける。1問に同じものは1回だけ） */
+const WHY = [
+  [/移項して/, '移項：項を等号の反対側へ移すと、符号（＋と−）が変わります'],
+  [/^両辺を.+でわって/, '等式は、両辺を同じ数や式（0でないもの）でわっても成り立ちます'],
+  [/^(①の)?両辺に.+をかけて/, '等式は、両辺に同じ数をかけても成り立ちます。分母や小数をなくすとき、係数をそろえるときに使います'],
+  [/^(かっこをはずして|分配法則で)/, 'a(b＋c)＝ab＋ac。かっこの前が − のときは、かっこの中の符号がすべて変わります'],
+  [/^外側の積＝内側の積より/, 'a：b＝c：d ならば ad＝bc'],
+  [/^同類項を集めて/, '文字の部分が同じ項（同類項）どうしをまとめます。数の項は数の項どうし'],
+  [/^通分して/, '分母がちがうと、たしたりひいたりできません。分母をそろえてから分子を計算します'],
+  [/^約分して/, '分母と分子を同じ数でわって、それ以上われない形にします'],
+  [/^わる(数|式)の逆数をかけて/, '÷□ は ×（□の逆数）になおせます。わり算はかけ算にすると計算しやすくなります'],
+  [/^代入して/, '文字に数をあてはめます。負の数を入れるときは、かっこをつけます'],
+  [/^係数と文字に分けて/, '数どうし、文字どうしを、それぞれ計算します'],
+  [/^共通因数/, 'すべての項にふくまれている数や文字を、かっこの外に出します'],
+  [/^左辺を因数分解して/, 'AB＝0 ならば A＝0 または B＝0。かけて0になるのは、どちらかが0のときです'],
+  [/^解の公式より/, 'ax²＋bx＋c＝0 の解は x＝(−b±√(b²−4ac))÷2a'],
+  [/^平方根を考えて/, 'x²＝k ならば x＝±√k（＋と−の2つあります）'],
+  [/^根号の中を簡単にして/, '√ の中の 2乗の因数は、外に出せます（√(a²b)＝a√b）'],
+  [/^分母と分子に.+をかけて/, '分母に √ がない形にします（分母の有理化）'],
+  [/^①を②に代入して/, '代入法：一方の式を他方に入れて、文字を1つ消します'],
+  [/^\(a.*＝/, '乗法の公式（展開の公式）を、そのまま当てはめます'],
+  [/^a².*＝\(/, '因数分解の公式を、そのまま当てはめます（展開の公式の逆）'],
+  [/^小数を分数になおして/, '小数と分数がまざるときは、分数にそろえると正確に計算できます'],
+];
+/** 解説1問分：左の列に「何をしたか」、右の列に式をそろえて書く。くわしい解説では途中の式と理由も出す */
 function explainItem(p) {
+  const detail = state.expDetail;
   const row = (l, m, cls = '') => `<div class="el">${l}</div><div class="em ${cls}">${m}</div>`;
+  const used = new Set();
+  let prevDt = false;
   const steps = (p.steps || []).map(s => {
+    const isDt = s.startsWith('<i class="dt"></i>');
+    if (isDt && !detail) return '';
+    if (isDt) s = s.slice(18);
     const m = /^<span class="lbl">([\s\S]*?)<\/span>/.exec(s);
-    return m ? row(m[1], s.slice(m[0].length)) : row('', s);
+    const l = m ? m[1] : '', body = m ? s.slice(m[0].length) : s;
+    let why = '';
+    const afterDt = prevDt; prevDt = isDt;
+    if (detail && l && !isDt && !afterDt) { // 直前の途中の式に理由を書いたときは、くり返さない
+      const w = WHY.find(([re]) => re.test(l.replace(/<[^>]+>/g, '')));
+      if (w && !used.has(w[1])) { used.add(w[1]); why = `<div class="ewhy">${w[1]}</div>`; }
+    }
+    return row(l, body, isDt ? 'edt' : '') + why;
   }).join('');
   return `<div class="eitem"><div class="ehead"><span class="pnum">(${p.n})</span><span class="eins">${p.ins}</span></div>` +
     `<div class="ew">${row('', p.qe || p.q, 'eqq')}${steps}${row('<b>答</b>', p.a, 'ea')}</div></div>`;
@@ -293,6 +330,7 @@ function applyViewAndPrint() {
   if (pr.length) pr[pr.length - 1].classList.add('lastp');
   document.body.classList.toggle('show-ans', !!state.showAns);
   document.body.classList.toggle('view-p', state.view === 'p');
+  document.body.classList.toggle('view-e', state.view === 'e');
 }
 function fitPages() {
   const pv = $('#preview');
@@ -415,6 +453,7 @@ function renderPanel() {
   $('#optTipRow').classList.toggle('dim', !state.step);
   renderLadder();
   $('#optAns').checked = state.showAns;
+  $('#optDetail').checked = !!state.expDetail;
   $$('#viewTabs button').forEach(b => b.classList.toggle('on', b.dataset.set === state.view));
   renderFavs();
 }
@@ -777,6 +816,7 @@ $('#optTitle').addEventListener('input', (e) => {
   state.ptitle = e.target.value.trim().slice(0, 30);
   clearTimeout(titleTimer); titleTimer = setTimeout(() => update({ panel: false }), 250);
 });
+$('#optDetail').addEventListener('change', (e) => { state.expDetail = e.target.checked; update({ panel: false }); });
 $('#optMeta').addEventListener('change', (e) => { state.meta = e.target.checked; update({ panel: false }); });
 $('#btnUndo').addEventListener('click', undo);
 /* スマホ：下のバーで設定とプリントを行き来する */
@@ -887,6 +927,7 @@ function shareHash() {
   if (state.step && !state.retry) p.set('st', stepRef(state.step));
   if (state.ptitle) p.set('pt', state.ptitle);
   if (state.meta === false) p.set('mt', '0');
+  if (state.expDetail) p.set('ed', '1');
   if ((state.variants || 1) > 1 && !state.retry) {
     p.set('vn', state.variants);
     // B版以降の「1問だけ作り直し」も残す
@@ -1109,6 +1150,7 @@ function applyHash() {
   if (p.has('sc')) state.score = p.get('sc') === '1';
   state.ptitle = (p.get('pt') || '').slice(0, 30);
   if (p.has('mt')) state.meta = p.get('mt') !== '0';
+  if (p.has('ed')) state.expDetail = p.get('ed') === '1';
   state.step = stepFromRef(p.get('st'), state.ver);
   state.variants = Math.min(VLETTERS.length - (state.variant || 0), Math.max(1, +p.get('vn') || 1));
   for (const e of (p.get('vr') || '').split(',')) { const m = /^([1-3]):(\d+)\.(\d+)$/.exec(e); if (m) state.rerolls[`${m[1]}:${m[2]}`] = +m[3]; }
