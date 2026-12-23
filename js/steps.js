@@ -314,6 +314,54 @@ const STEPS = [
     { name: '放物線と三角形の面積', tip: 'y軸で2つの三角形に分ける', level: '3', units: { '3A': { n: 10, types: ['三角形の面積'] } } },
     { name: 'y＝ax² 総まとめ', tip: '原点を通る放物線。通る点が1つわかれば式がわかる', level: 'M', units: { '3A': { n: 20 } } },
   ] },
+  { g: 1, key: 'j-wp1', topic: '一次方程式の文章題', steps: [
+    { name: '方程式をつくる', tip: '文の中から「等しい関係」を見つけて「＝」で結ぶ', level: '1', units: { '1C': { n: 10, types: ['方程式をつくる'] } } },
+    { name: 'ある数を求める', tip: '「ある数」を x として、文のとおりに式を書く', level: '1', units: { '1C': { n: 10, types: ['ある数を求める'] } } },
+    { name: '代金', tip: '（1つの値段）×（個数）＝（代金）', level: '1', units: { '1C': { n: 10, types: ['代金'] } } },
+    { name: 'おつり', tip: '（出したお金）−（代金）＝（おつり）', level: '1', units: { '1C': { n: 10, types: ['おつり'] } } },
+    { name: '長さ', tip: '図をかいて、どことどこが等しいかを見つける', level: '1', units: { '1C': { n: 10, types: ['長さ'] } } },
+    { name: 'LV1 まとめ', tip: '何を x とするか → 等しい関係を式に → 解く → 確かめる', level: '1', units: { '1C': { n: 10, types: ['ある数を求める', '代金', 'おつり', '長さ'] } } },
+    { name: 'いろいろな方程式をつくる', tip: '同じ数量を2通りに表すと、「＝」で結べる', level: '2', units: { '1C': { n: 10, types: ['方程式をつくる（いろいろ）'] } } },
+    { name: '2種類の買い物', tip: '合わせて□個なら、もう一方の個数は（□−x）個', level: '2', units: { '1C': { n: 10, types: ['2種類の買い物'] } } },
+    { name: '過不足（配る問題）', tip: '余るときは ＋、足りないときは −', level: '2', units: { '1C': { n: 10, types: ['過不足（配る）'] } } },
+    { name: '年齢・連続する整数', tip: 'x年後は2人とも x 歳ふえる。連続する整数は x、x＋1、x＋2', level: '2', units: { '1C': { n: 10, types: ['年齢', '連続する整数'] } } },
+    { name: '比例式の利用', tip: '外側の積＝内側の積', level: '2', units: { '1C': { n: 10, types: ['比例式の利用'] } } },
+    { name: '速さ（追いつく）', tip: '追いつくとき、2人の進んだ道のりは等しい', level: '2', units: { '1C': { n: 10, types: ['速さ（追いつく）'] } } },
+    { name: '速さ（往復）', tip: '時間＝道のり÷速さ。分母の最小公倍数を両辺にかける', level: '3', units: { '1C': { n: 10, types: ['速さ（往復）'] } } },
+    { name: '割引・利益', tip: '□％引き → 定価の（100−□）％。（売った値段）−（原価）＝（利益）', level: '3', units: { '1C': { n: 10, types: ['割引・利益'] } } },
+    { name: '食塩水', tip: '食塩の重さ＝食塩水の重さ×濃度。混ぜる前と後で食塩の重さは同じ', level: '3', units: { '1C': { n: 10, types: ['食塩水'] } } },
+    { name: '2けたの自然数・長いす', tip: '2けたの数は 10×（十の位）＋（一の位）', level: '3', units: { '1C': { n: 10, types: ['2けたの自然数', '過不足（長いす）'] } } },
+    { name: '一次方程式の文章題 総まとめ', tip: '何を x とするか → 等しい関係を式に → 解く → 確かめる', level: 'M', units: { '1C': { n: 20 } } },
+  ] },
+  { g: 2, key: 'j-wp2', topic: '連立方程式の文章題', steps: [
+    { name: '連立方程式をつくる', tip: '等しい関係を2つ見つけて、式を2つ作る', level: '1', units: { '2C': { n: 10, types: ['連立方程式をつくる'] } } },
+    { name: '2つの数', tip: '「和」「差」「何倍」を、そのまま式にする', level: '1', units: { '2C': { n: 10, types: ['2つの数'] } } },
+    { name: '個数と代金', tip: '個数の合計で1つ、代金の合計で1つ、式を作る', level: '1', units: { '2C': { n: 10, types: ['個数と代金'] } } },
+    { name: 'いろいろな連立方程式をつくる', tip: '同じ種類の数量どうしで式を作る（時間は時間、道のりは道のり）', level: '2', units: { '2C': { n: 10, types: ['連立方程式をつくる（いろいろ）'] } } },
+    { name: '値段（2通りの買い方）', tip: '買い方ごとに、代金の式を作る', level: '2', units: { '2C': { n: 10, types: ['値段（2通りの買い方）'] } } },
+    { name: '年齢', tip: '□年後は、2人とも □歳ふえる', level: '2', units: { '2C': { n: 10, types: ['年齢'] } } },
+    { name: '2けたの自然数', tip: 'もとの数は 10x＋y、入れかえた数は 10y＋x', level: '2', units: { '2C': { n: 10, types: ['2けたの自然数'] } } },
+    { name: '速さ（時間を求める）', tip: '時間の合計と、道のりの合計で式を作る', level: '2', units: { '2C': { n: 10, types: ['速さ（時間を求める）'] } } },
+    { name: '速さ（道のりを求める）', tip: '道のりの合計と、時間（道のり÷速さ）の合計で式を作る', level: '3', units: { '2C': { n: 10, types: ['速さ（道のりを求める）'] } } },
+    { name: '割合（増減）', tip: '昨年の人数を x、y とする。増えた人数は ＋、減った人数は −', level: '3', units: { '2C': { n: 10, types: ['割合（増減）'] } } },
+    { name: '食塩水', tip: '食塩水の重さで1つ、食塩の重さで1つ、式を作る', level: '3', units: { '2C': { n: 10, types: ['食塩水'] } } },
+    { name: '池のまわり・列車と鉄橋', tip: '反対方向は道のりの和、同じ方向は道のりの差が1周分', level: '3', units: { '2C': { n: 10, types: ['池のまわり', '列車と鉄橋'] } } },
+    { name: '連立方程式の文章題 総まとめ', tip: '何を x、y とするか → 式を2つ → 解く → 確かめる', level: 'M', units: { '2C': { n: 20 } } },
+  ] },
+  { g: 3, key: 'j-wp3', topic: '二次方程式の文章題', steps: [
+    { name: '方程式をつくる', tip: '文の中から「等しい関係」を見つけて「＝」で結ぶ', level: '1', units: { '3B': { n: 10, types: ['方程式をつくる'] } } },
+    { name: 'ある数を求める', tip: '解が2つ出たら、問題の条件に合うかを確かめる', level: '1', units: { '3B': { n: 10, types: ['ある数を求める'] } } },
+    { name: '2つの整数', tip: '連続する整数は x、x＋1。正の整数なら、負の解は使わない', level: '1', units: { '3B': { n: 10, types: ['2つの整数'] } } },
+    { name: 'いろいろな方程式をつくる', tip: '長さや数を x の式で表してから、面積や積の式を作る', level: '2', units: { '3B': { n: 10, types: ['方程式をつくる（いろいろ）'] } } },
+    { name: '長方形の面積', tip: '縦×横＝面積。長さは正の数', level: '2', units: { '3B': { n: 10, types: ['長方形の面積'] } } },
+    { name: '正方形の辺を変える', tip: '縦と横を、それぞれ x の式で表す', level: '2', units: { '3B': { n: 10, types: ['正方形の辺を変える'] } } },
+    { name: '道の幅', tip: '道をはしに寄せると、残りは1つの長方形になる', level: '2', units: { '3B': { n: 10, types: ['道の幅'] } } },
+    { name: '連続する3つの整数', tip: 'まん中を x とすると、x−1、x、x＋1', level: '2', units: { '3B': { n: 10, types: ['連続する3つの整数'] } } },
+    { name: '箱の容積', tip: '底の辺は、もとの辺から切り取る長さを2つ分ひく', level: '3', units: { '3B': { n: 10, types: ['箱の容積'] } } },
+    { name: '動く点と面積', tip: 'x秒後の長さを x の式で表す。x の範囲に合うかも確かめる', level: '3', units: { '3B': { n: 10, types: ['動く点と面積'] } } },
+    { name: '投げ上げ・試合の数', tip: 'わかっている数を式にあてはめて、二次方程式を作る', level: '3', units: { '3B': { n: 10, types: ['投げ上げ', '試合の数'] } } },
+    { name: '二次方程式の文章題 総まとめ', tip: '解が問題に合うかどうかを、必ず確かめる', level: 'M', units: { '3B': { n: 20 } } },
+  ] },
 ];
 
 /** ステップを設定に直す（タイトルは「正負の数 ステップ3 たし算のまとめ」） */
@@ -333,7 +381,11 @@ function stepExample(ti, si) {
   for (let k = 0; k < 40; k++) {
     const p = makeProblem(s.u, s.l, s.t, s.cfg, [4242, ti, si, k], { int: true, n: s.n, ver: RULE_VER }, null);
     const steps = (p.steps || []).filter(x => x !== p.a && x !== op('=') + p.a && !isDetailStep(x));
-    const ex = { q: p.qe || p.q, steps, a: p.a, fig: p.fig };
+    const ex = { q: p.qe || p.q, steps, a: p.a, fig: p.fig, wp: p.wp };
+    if (p.wp) { // 文章題は、短い問題を手本にする
+      if (!best || text(p.q).length < text(best.q).length) best = ex;
+      if (k < 12) continue; return best;
+    }
     if (p.gr) return ex; // グラフの単元は、最初の問題をそのまま手本にする
     if (!best || (!best.steps.length && steps.length)) best = ex; // 見つからなければ、途中式のある最初の問題
     if ((text(p.q).includes(MINUS) || UNIT_BY_ID[s.u].g === G_ELEM) && text(p.a) !== '0' && steps.length && text(p.q).length <= 22) return ex;

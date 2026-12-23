@@ -103,6 +103,18 @@ function parseAnswer(s) {
   return out;
 }
 
+/** 方程式（いくつか）を読み、（左辺−右辺）の値をいくつかの x、y で求める。読めなければ null */
+function parseEqs(s) {
+  try {
+    const l = s.split(',').filter(Boolean).map(e => {
+      const d = e.split('='); if (d.length !== 2) throw new Error('=');
+      const [L, R] = d.map(x => parseExpr(tokenize(x)));
+      return [[1.3, 2.1], [2.7, -0.6], [-1.9, 3.4], [0.4, 5.2]].map(([x, y]) => evalAll(L, { x, y })[0] - evalAll(R, { x, y })[0]);
+    });
+    return l.length && l.every(v => v.every(Number.isFinite)) ? l : null;
+  } catch (e) { return null; }
+}
+
 /* ---------- 計算 ---------- */
 function evalAll(n, env) {
   const bin = (f) => { const A = evalAll(n.a, env), B = evalAll(n.b, env), r = []; for (const x of A) for (const y of B) r.push(f(x, y)); return r; };
@@ -312,6 +324,23 @@ function gradeAnswer(expected, input, form, ctx) {
     if (b === null) return { ok: false, msg: '「83万」や「3億5000万」のように書きましょう。' };
     return a === b ? { ok: true } : { ok: false, msg: '万・億がいくつ分かで考えて、位を確かめましょう。' };
   }
+  if (form === 'eqn') {
+    // 文章題の方程式：両辺を入れかえたり、何倍かしたりした式も正解にする
+    const a = parseEqs(exp), b = parseEqs(raw);
+    if (!b) return { ok: false, msg: '「3x+5=20」のように、＝ のある式を書きましょう。' };
+    if (b.length < a.length) return { ok: false, msg: '方程式が足りません。2つ書きましょう。' };
+    const same = (p, q) => { const i = p.findIndex(v => Math.abs(v) > 1e-9), k = q[i] / p[i]; return Math.abs(k) > 1e-9 && p.every((v, j) => Math.abs(q[j] - k * v) <= 1e-7 * Math.max(1, Math.abs(q[j]))); };
+    return a.length === b.length && a.every(p => b.some(q => same(p, q))) ? { ok: true } : { ok: false, msg: '等しい関係にあるものを、もう一度さがしてみましょう。' };
+  }
+  if (form === 'ws' || form === 'wset') {
+    // 文章題の答え：単位をつけてもよい（wset は順番を問わない）
+    const ls = (x) => (x.replace(/^[a-z]=|,[a-z]=/g, ',').match(/-?\d+(\.\d+)?/g) || []).map(Number), so = (l) => [...l].sort((x, y) => x - y).join();
+    const a = ls(exp), b = ls(raw);
+    if (a.join() === b.join() || (form === 'wset' && so(a) === so(b))) return { ok: true };
+    if (!b.length) return { ok: false, msg: '数で答えましょう。' };
+    if (so(a) === so(b)) return { ok: false, close: true, msg: '数は合っています。問題で聞かれている順に答えましょう。' };
+    return { ok: false, msg: b.length < a.length ? '答えが足りません。' : '求めた数を問題の文にあてはめて、合うか確かめましょう。' };
+  }
   if (form === 'ratio') {
     // 比「2:3」
     const pr = (x) => { const m = x.match(/^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/); return m ? [+m[1], +m[2]] : null; };
@@ -444,5 +473,8 @@ function previewAnswer(input) {
     const A = parseAnswer(raw);
     const parts = Object.entries(A).map(([k, list]) => (k ? H.v(k) + op('=') : '') + list.map(astToHTML).join('，'));
     return { html: parts.join('，　') };
-  } catch (e) { return { err: e.message }; }
+  } catch (e) {
+    if (parseEqs(raw)) return { html: raw.split(',').filter(Boolean).map(q => q.split('=').map(x => astToHTML(parseExpr(tokenize(x)))).join(op('='))).join('，　') };
+    return { err: e.message };
+  }
 }

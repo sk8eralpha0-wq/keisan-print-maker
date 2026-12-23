@@ -645,3 +645,28 @@ body.view-e:not(.is-empty) .exp-only { display: inline-flex !important; }
 .ex .gl { margin-right: .8em; }
 /* スマホ用の下の余白が印刷にも効くと、最後に白紙が1枚出る */
 @media print { body { padding: 0 !important; } .layout { min-height: 0 !important; } }
+
+/* ---------- 方程式の文章題 ---------- */
+.wq { font-family: var(--sans); font-size: 9.6pt; line-height: 1.5; white-space: normal; }
+.wq i, .gja i { font-family: var(--math); font-size: 1.1em; }
+.wh { color: #444; font-size: .93em; }
+.prob.hasw .pq { line-height: 1.5; font-size: 9.6pt; }
+.prob.hasw .pans { font-size: 10.5pt; line-height: 1.35; margin-top: .8mm; }
+.weq { font-size: .84em; margin-left: 2mm; display: inline-block; }
+.agrid .weq { display: block; margin: .3mm 0 0; color: #444; font-size: 8.5pt; line-height: 1.5; }
+.ew .em.eqq .wq { font-size: 9.2pt; }
+.ew .em .gja { white-space: normal; }
+.sb-ex .wq { font-size: 9.6pt; }
+.sb-ex .gja { font-size: .9em; }
+.unit .ex .wq { white-space: nowrap; font-size: 11.5px; }
+.stepbox.sb-word { padding-top: 1.4mm; padding-bottom: 1.2mm; }
+.sb-word .sb-ex { font-size: 9.6pt; line-height: 1.4; }
+.sb-word .sb-ex .wq { font-size: 9pt; line-height: 1.4; }
+.sb-word .sb-flow { gap: .3mm 0; }
+.sb-word .sb-flow > span:not(:first-child)::before { margin: 0 1.4mm; }
+.sb-word .sb-flow .lbl { font-size: 7.4pt; }
+/* 解説：文章題の問題文は、幅いっぱいに書く */
+.ew .el:has(+ .eqq .wq) { display: none; }
+.ew .em.eqq:has(.wq) { grid-column: 1 / -1; line-height: 1.45; white-space: normal; padding-bottom: .6mm; }
+.eitem:has(.wq) .ehead { margin-bottom: -.6mm; }
+.agrid .wea { font-size: .84em; }
