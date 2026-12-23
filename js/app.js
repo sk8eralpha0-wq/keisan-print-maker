@@ -15,7 +15,8 @@ const LV_DESC = {
   3: '発展：分数・小数・かっこ・応用形を含む問題。',
   M: '混合：1問ごとに LV1〜3 をランダムに出題します。',
 };
-const SPACE = { d: { h: 14, rows: 15, drill: true }, s: { h: 21, rows: 10 }, m: { h: 37, rows: 6 }, l: { h: 55.5, rows: 4 } };
+/** 計算スペース。b は基本の形（2列で1枚に10問） */
+const SPACE = { b: { h: 44.4, rows: 5 }, d: { h: 14, rows: 15, drill: true }, s: { h: 21, rows: 10 }, m: { h: 37, rows: 6 }, l: { h: 55.5, rows: 4 } };
 
 /* ---------- 状態 ---------- */
 /** 小学の単元のまとまり（単元一覧の絞りこみに使う） */
@@ -27,7 +28,7 @@ const ELEM_GROUPS = [
 const DEFAULT = {
   counts: {},
   level: '1', intOnly: true, order: 'G',
-  cols: 1, space: 'a', title: '計算プリント', ptitle: '', meta: true, expDetail: false, score: true, showAns: false,
+  cols: 2, space: 'b', paperSet: false, paperVer: 0, title: '計算プリント', ptitle: '', meta: true, expDetail: false, score: true, showAns: false,
   types: {}, cfgs: {}, terms: {},
   seed: 0, ver: RULE_VER, rerolls: {}, retry: null, variant: 0, variants: 1, step: null, stepTip: true,
   grade: 1, view: 'q', print: { q: true, a: true, e: false },
@@ -48,6 +49,8 @@ function load() {
   try { s = JSON.parse(localStorage.getItem('kpm2-state') || '{}'); } catch (e) { /* ignore */ }
   const st = { ...structuredClone(DEFAULT), ...s };
   if (!st.seed) st.seed = newSeed();
+  // 用紙は「2列で1枚に10問」が基本。前の版の設定は一度だけ基本に直し、ステップやセットが決めた用紙も持ちこさない（先生が選んだ形は残す）
+  if (st.paperVer !== 1 || st.paperSet) Object.assign(st, { cols: 2, space: 'b', paperSet: false, paperVer: 1 });
   // 開いたときは、単元を何も選んでいない状態から始める（前回の選択・ステップ・類題は持ちこさない。用紙やレベルの設定は残す）
   // 共有リンク・保存したリンク（#c=…）で開いたときは、このあと applyHash がその選択を入れる
   Object.assign(st, { counts: {}, types: {}, cfgs: {}, terms: {}, retry: null, step: null, rerolls: {}, variant: 0, title: DEFAULT.title, ptitle: '' });
@@ -131,10 +134,24 @@ function autoSpace(problems) {
   return avg <= 1.6 ? 's' : avg <= 3.5 ? 'm' : 'l';
 }
 function spaceFor(problems) {
-  const key = state.space === 'a' ? autoSpace(problems) : state.space;
-  const sp = { ...SPACE[key], key, auto: state.space === 'a' };
+  let key = state.space === 'a' ? autoSpace(problems) : state.space;
+  // わり算の筆算は縦に長いので、基本の形でも1枚8問（広い）にする
+  const hsd = problems.some(p => /class="hs[^"]*\bhsd\b/.test(p.q));
+  if (key === 'b' && hsd) key = 'l';
+  const sp = { ...SPACE[key], key, hsd, auto: state.space === 'a' };
   if (!sp.drill || !problems.some(p => String(p.q).includes('class="sys"'))) return sp;
   return { ...sp, h: 19, rows: Math.floor(sp.rows * sp.h / 19) };
+}
+/** 例題の枠の実際の高さ（mm） */
+function boxHeight(html) {
+  const el = document.createElement('div');
+  el.className = 'page measure';
+  el.style.cssText = 'position:absolute;left:-10000px;top:0;visibility:hidden;transform:none;height:auto';
+  el.innerHTML = html + '<div style="height:100mm"></div>';
+  document.body.appendChild(el);
+  const h = el.firstElementChild.getBoundingClientRect().height / el.lastElementChild.getBoundingClientRect().height * 100;
+  el.remove();
+  return h;
 }
 function renderQuestions(S) {
   const { problems } = S;
@@ -144,12 +161,14 @@ function renderQuestions(S) {
   const box = stepBox();
   // 問題を並べられる高さは約243mm。例題の枠（約21mm、途中式が → でつながる形は約30mm）が入りきらないときだけ、1枚目の行を減らす
   const boxH = box ? (box.includes('sb-flow') ? 30 : 21) : 0;
-  const cut = box ? Math.max(0, Math.ceil((sp.rows * sp.h + boxH - 243) / sp.h)) * cols : 0;
+  // 基本の形では、例題の枠があっても10問のまま1枚に入れる（行の高さを少しつめる）
+  const fit = box && sp.key === 'b' ? Math.min(sp.h, (236 - boxHeight(box)) / sp.rows) : sp.h;
+  const cut = box && sp.key !== 'b' ? Math.max(0, Math.ceil((sp.rows * sp.h + boxH - 243) / sp.h)) * cols : 0;
   const pages = cut && problems.length > per - cut ? [problems.slice(0, per - cut), ...chunk(problems.slice(per - cut), per)] : chunk(problems, per);
   return pages.map((ps, pi) => {
     let prev = '';
     // ドリル：指示文が全部同じなら上にまとめ、各問は「式 ＝（答え）」だけにする
-    const compact = sp.drill || sp.key === 's'; // せまい・答えだけでは、同じ指示文を上に1回だけ書く
+    const compact = sp.drill || sp.key === 's' || (sp.key === 'l' && sp.hsd); // せまい・答えだけでは、同じ指示文を上に1回だけ書く
     // 指示文がひと続きのまとまり（4つまで）なら「(1)〜(14) は計算しなさい。」のように上にまとめて書く
     const runs = [];
     for (const p of problems) { const last = runs[runs.length - 1]; if (last && last.ins === p.ins) last.to = p.n; else runs.push({ ins: p.ins, from: p.n, to: p.n }); }
@@ -174,7 +193,7 @@ function renderQuestions(S) {
     // 行が余るページは、1問の高さを少し広げる（最大1.25倍。計算を書くスペースを増やす）
     const rowsUsed = Math.ceil(ps.length / cols), rowsAvail = sp.rows - (pi === 0 ? cut / cols : 0);
     // おまかせのときは、問題が少なければ用紙いっぱいまで広げる（最大2倍）
-    const rowh = !sp.drill && rowsUsed < rowsAvail ? Math.min(sp.h * rowsAvail / rowsUsed, sp.h * (sp.auto ? 2 : 1.25)) : sp.h;
+    const rowh = !sp.drill && rowsUsed < rowsAvail ? Math.min(sp.h * rowsAvail / rowsUsed, sp.h * (sp.auto ? 2 : 1.25)) : pi === 0 ? fit : sp.h;
     const lead = pi === 0 ? box + `<p class="sh-lead">${insLead}${sp.drill ? '答えを（　）に書きましょう。' : '途中の式も書きましょう。'}${problems.some(p => /<i>/.test(p.q)) ? '文字を含む分母・除数は0でないものとします。' : ''}</p>` : '';
     return wrapPage(header('q', S) + lead +
       `<div class="grid ${cols === 2 ? 'c2' : ''} ${compact ? 'compact' : ''}" style="--cols:${cols};--rowh:${rowh.toFixed(1)}mm">${cells}</div>` +
@@ -298,7 +317,7 @@ function renderSheets() {
   const sp = spaceFor(problems), per = sp.rows * state.cols;
   const sheets = Math.ceil(Math.max(problems.length, 1) / per);
   const autoName = { s: 'せまい', m: 'ふつう', l: '広い' }[sp.key];
-  $('#pageInfo').textContent = `${sp.auto && problems.length ? `おまかせで「${autoName}」にしています。` : ''}問題用紙は1枚に${per}問まで入ります（いまは ${sets.length > 1 ? `${sets.length}種類 × ${sheets}枚` : `${sheets}枚`}）。`;
+  $('#pageInfo').textContent = `${sp.auto && problems.length ? `おまかせで「${autoName}」にしています。` : ''}${state.space === 'b' && sp.hsd ? 'わり算の筆算は書く行が多いので、1枚8問にしています。' : ''}問題用紙は1枚に${per}問まで入ります（いまは ${sets.length > 1 ? `${sets.length}種類 × ${sheets}枚` : `${sheets}枚`}）。`;
   $('#codeText').closest('.code-chip').classList.toggle('multi', sets.length > 1);
   $('#retryBanner').hidden = !state.retry;
   if (state.retry) {
@@ -354,6 +373,8 @@ function exampleOf(u) {
   if (!exampleCache.has(key)) { const p = makeProblem(u.id, lv, t, cfg, [4242, u.idx], { int: state.intOnly, n }); exampleCache.set(key, p.qe || p.q); } // 筆算は1行の式で
   return exampleCache.get(key);
 }
+/** 新しく選んだ単元の問題数。最初の1つは1枚ぶんの10問、2つ目からは n 問 */
+const firstN = (n) => (total() ? n : 10);
 function total() { return UNITS.reduce((s, u) => s + (state.counts[u.id] || 0), 0); }
 function typeChips(u) {
   const lvs = visibleLevels();
@@ -714,7 +735,7 @@ $('#units').addEventListener('click', (e) => {
     }
     changeSettings(() => {
       if (m === fullMask(u)) delete state.types[id]; else state.types[id] = m;
-      if (!state.counts[id]) state.counts[id] = Math.max(1, Math.min(4, room));
+      if (!state.counts[id]) state.counts[id] = Math.max(1, Math.min(firstN(4), room));
     });
     return;
   }
@@ -722,7 +743,7 @@ $('#units').addEventListener('click', (e) => {
     const k = +btn.dataset.k, m = ((state.terms[id] || 0) & termMaskFull(u)) ^ (1 << (k - u.terms.min));
     changeSettings(() => {
       if (m) state.terms[id] = m; else delete state.terms[id];
-      if (!state.counts[id]) state.counts[id] = Math.max(1, Math.min(4, room));
+      if (!state.counts[id]) state.counts[id] = Math.max(1, Math.min(firstN(4), room));
     });
     return;
   }
@@ -733,13 +754,13 @@ $('#units').addEventListener('click', (e) => {
     else c[o.key] = c[o.key] ? 0 : 1;
     changeSettings(() => {
       state.cfgs[id] = c;
-      if (!state.counts[id]) state.counts[id] = Math.max(1, Math.min(5, room));
+      if (!state.counts[id]) state.counts[id] = Math.max(1, Math.min(firstN(5), room));
     });
     return;
   }
   changeSettings(() => {
     if (act === 'toggle') {
-      state.counts[id] = n ? 0 : Math.max(1, Math.min(u.drill ? 5 : 4, room));
+      state.counts[id] = n ? 0 : Math.max(1, Math.min(firstN(u.drill ? 5 : 4), room));
       if (u.drill && !n) expanded.add(id);
     }
     else if (act === 'inc') { if (room > 0) state.counts[id] = n + 1; else toast('合計は40問までです'); }
@@ -804,12 +825,13 @@ $('#optVariants').addEventListener('click', (e) => {
 $('#optCols').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   snap();
-  state.cols = +b.dataset.v; update();
+  state.cols = +b.dataset.v; state.paperSet = false; update();
 });
 $('#optSpace').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   snap();
-  state.space = b.dataset.v;
+  state.space = b.dataset.v; state.paperSet = false;
+  if (state.space === 'b') state.cols = 2; // 基本は2列で10問
   if (state.space === 'd' && +state.cols === 1) state.cols = 2; // ドリルは2列でたくさん
   update();
 });
@@ -866,15 +888,18 @@ function renderLadder(sync = true) {
   $('#stepNext').textContent = cur < 0 ? 'ステップ1から始める ▶' : '次のステップ ▶';
   const on = $('#ladder button.on'); if (on) on.scrollIntoView({ block: 'nearest' });
 }
+/** ステップ・セットの用紙：形が書いてあればその形、なければ基本（2列で10問）。先生が選んだ形は、1枚に10問以上入るならそのまま使う */
+function setPaper(x) {
+  if (x.space) Object.assign(state, { cols: x.cols || 2, space: x.space, paperSet: true });
+  else if (state.paperSet || (state.space !== 'a' && SPACE[state.space].rows * state.cols < 10)) Object.assign(state, { cols: 2, space: 'b', paperSet: false });
+}
 function goStep(si) {
   const T = STEPS[ladderTopic]; if (!T.steps[si]) return;
   changeSettings(() => {
     Object.assign(state, { types: {}, cfgs: {}, terms: {} }, stepState(ladderTopic, si));
     const s = T.steps[si];
     // 筆算などは、ステップに書いた用紙の形にする
-    if (s.space) { state.cols = s.cols || 2; state.space = s.space; }
-    // ステップの20問が A4 1枚に入るように（今の用紙が20問未満なら 2列・せまい にする）
-    else if (state.space !== 'a' && SPACE[state.space].rows * state.cols < 20) { state.cols = 2; state.space = 's'; }
+    setPaper(s);
     state.grade = T.g; state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0;
     if (state.view === 'p') state.view = 'q';
   });
@@ -1008,7 +1033,7 @@ $('#presetCards').addEventListener('click', (e) => {
   const p = PRESETS[+b.dataset.i]; if (!p) return;
   changeSettings(() => {
     Object.assign(state, presetState(p));
-    if (p.space) { state.cols = p.cols || 2; state.space = p.space; }
+    setPaper(p);
     state.grade = p.g; state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0;
     if (state.view === 'p') state.view = 'q';
   });
@@ -1053,7 +1078,7 @@ function openFav(f) {
     else toast('このお気に入りは開けませんでした');
     return;
   }
-  changeSettings(() => { Object.assign(state, { types: {}, cfgs: {}, terms: {}, variants: 1, ptitle: '', meta: true }, structuredClone(f.s)); state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0; });
+  changeSettings(() => { Object.assign(state, { types: {}, cfgs: {}, terms: {}, variants: 1, ptitle: '', meta: true, paperSet: false }, structuredClone(f.s)); state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0; });
   toast(`「${f.name}」を読み込みました（問題は新しく作成）`);
 }
 $('#favs').addEventListener('click', (e) => {
@@ -1148,7 +1173,7 @@ function applyHash() {
   if (p.has('t')) state.title = p.get('t');
   if (!state.retry) state.title = state.title === '苦手克服プリント' ? '計算プリント' : state.title.replace(/（(再練習|類題)）$/, '');
   if (p.has('col')) state.cols = p.get('col') === '2' ? 2 : 1;
-  if (['a', 'd', 's', 'm', 'l'].includes(p.get('sp'))) state.space = p.get('sp');
+  if (['a', 'b', 'd', 's', 'm', 'l'].includes(p.get('sp'))) state.space = p.get('sp');
   if (p.has('sc')) state.score = p.get('sc') === '1';
   state.ptitle = (p.get('pt') || '').slice(0, 30);
   if (p.has('mt')) state.meta = p.get('mt') !== '0';
