@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>計算プリントメーカー</title>
-  <meta name="description" content="小学校の計算と中1〜中3「数と式」の計算プリントを作り、印刷・自動採点ができるアプリ">
+  <meta name="description" content="小学校の計算と中1〜中3「数と式」・グラフのプリントを作り、印刷・自動採点ができるアプリ">
   <meta name="theme-color" content="#2f5bd8">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -12,13 +12,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="計算プリント">
-  <link rel="stylesheet" href="css/style.css?v=2026122390">
+  <link rel="stylesheet" href="css/style.css?v=2026122398">
 </head>
 <body>
   <header class="topbar no-print">
     <div class="brand">
       <span class="logo" aria-hidden="true">±</span>
-      <div><b>計算プリントメーカー</b><small>小学校の計算〜中3「数と式」</small></div>
+      <div><b>計算プリントメーカー</b><small>小学校の計算〜中3「数と式」・グラフ</small></div>
     </div>
     <div class="top-actions">
       <button id="btnRetry" class="btn ghost" title="配ったプリントのコードと、まちがえた問題の番号から、同じ型の類題を作ります">↺ 類題<span class="lg">プリント</span></button>
@@ -222,17 +222,18 @@
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
-  <script src="js/math.js?v=2026122390"></script>
-  <script src="js/expr.js?v=2026122390"></script>
-  <script src="js/units.js?v=2026122390"></script>
-  <script src="js/drills.js?v=2026122390"></script>
-  <script src="js/elem.js?v=2026122390"></script>
-  <script src="js/elem2.js?v=2026122390"></script>
-  <script src="js/grade.js?v=2026122390"></script>
-  <script src="js/code.js?v=2026122390"></script>
-  <script src="js/presets.js?v=2026122390"></script>
-  <script src="js/steps.js?v=2026122390"></script>
-  <script src="js/app.js?v=2026122390"></script>
+  <script src="js/math.js?v=2026122398"></script>
+  <script src="js/expr.js?v=2026122398"></script>
+  <script src="js/units.js?v=2026122398"></script>
+  <script src="js/drills.js?v=2026122398"></script>
+  <script src="js/elem.js?v=2026122398"></script>
+  <script src="js/elem2.js?v=2026122398"></script>
+  <script src="js/graph.js?v=2026122398"></script>
+  <script src="js/grade.js?v=2026122398"></script>
+  <script src="js/code.js?v=2026122398"></script>
+  <script src="js/presets.js?v=2026122398"></script>
+  <script src="js/steps.js?v=2026122398"></script>
+  <script src="js/app.js?v=2026122398"></script>
   <script>
     // アプリとしてインストールでき、ネットがなくても開けるようにする（https か localhost のときだけ）
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {

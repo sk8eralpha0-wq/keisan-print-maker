@@ -111,7 +111,7 @@ function stepBox() {
   const T = STEPS[state.step.t], s = T && T.steps[state.step.s];
   if (!s) return '';
   const ex = stepExample(state.step.t, state.step.s);
-  return `<div class="stepbox">
+  return `<div class="stepbox${ex.fig ? ' sb-fig' : ''}">${ex.fig ? `<span class="gfa">${ex.fig}</span>` : ''}
       <div class="sb-row"><span class="sb-k">ポイント</span><span>${esc(s.tip)}</span></div>
       <div class="sb-row"><span class="sb-k">例</span>${ex.steps.every(x => x.startsWith(op('=')))
         ? `<span class="sb-ex">${ex.q}${ex.steps.join('')}${op('=')}${ex.a}</span>` // ＝ でつながる計算は1行で
@@ -138,7 +138,10 @@ function spaceFor(problems) {
   // わり算の筆算は縦に長いので、基本の形でも1枚8問（広い）にする
   const hsd = problems.some(p => /class="hs[^"]*\bhsd\b/.test(p.q));
   if (key === 'b' && hsd) key = 'l';
-  const sp = { ...SPACE[key], key, hsd, auto: state.space === 'a' };
+  // グラフのある問題は、図の大きさがいるので「基本」（1枚10問）より せまくしない
+  const gfig = problems.some(p => p.fig !== undefined);
+  if (gfig && ['d', 's', 'm'].includes(key)) key = 'b';
+  const sp = { ...SPACE[key], key, hsd, gfig, auto: state.space === 'a' };
   if (!sp.drill || !problems.some(p => String(p.q).includes('class="sys"'))) return sp;
   return { ...sp, h: 19, rows: Math.floor(sp.rows * sp.h / 19) };
 }
@@ -160,7 +163,7 @@ function renderQuestions(S) {
   // 例題の枠のぶん、1枚目は行を減らす
   const box = stepBox();
   // 問題を並べられる高さは約243mm。例題の枠（約21mm、途中式が → でつながる形は約30mm）が入りきらないときだけ、1枚目の行を減らす
-  const boxH = box ? (box.includes('sb-flow') ? 30 : 21) : 0;
+  const boxH = box ? (box.includes('sb-fig') ? boxHeight(box) + 3 : box.includes('sb-flow') ? 30 : 21) : 0;
   // 基本の形では、例題の枠があっても10問のまま1枚に入れる（行の高さを少しつめる）
   const fit = box && sp.key === 'b' ? Math.min(sp.h, (236 - boxHeight(box)) / sp.rows) : sp.h;
   const cut = box && sp.key !== 'b' ? Math.max(0, Math.ceil((sp.rows * sp.h + boxH - 243) / sp.h)) * cols : 0;
@@ -184,7 +187,7 @@ function renderQuestions(S) {
           <div class="pbody">${showIns && p.ins ? `<div class="pins">${p.ins}</div>` : ''}<div class="drow"><div class="pq">${p.q}</div><span class="dbox" style="--bw:${dboxW(p)}mm"><span class="pans">${p.a}</span></span></div></div>
           <button class="reroll no-print" title="この問題だけ作り直す" aria-label="${p.n}番を作り直す">↻</button>
         </div>`;
-      return `<div class="prob" data-i="${p.n - 1}" data-v="${S.v}">
+      return `<div class="prob${p.fig !== undefined ? ' hasg' : ''}" data-i="${p.n - 1}" data-v="${S.v}">
           <div class="pnum">(${p.n})</div>
           <div class="pbody">${showIns && p.ins ? `<div class="pins">${p.ins}</div>` : ''}<div class="pq">${p.q}</div><div class="pans">${p.a}</div></div>
           <button class="reroll no-print" title="この問題だけ作り直す" aria-label="${p.n}番を作り直す">↻</button>
@@ -194,19 +197,20 @@ function renderQuestions(S) {
     const rowsUsed = Math.ceil(ps.length / cols), rowsAvail = sp.rows - (pi === 0 ? cut / cols : 0);
     // おまかせのときは、問題が少なければ用紙いっぱいまで広げる（最大2倍）
     const rowh = !sp.drill && rowsUsed < rowsAvail ? Math.min(sp.h * rowsAvail / rowsUsed, sp.h * (sp.auto ? 2 : 1.25)) : pi === 0 ? fit : sp.h;
-    const lead = pi === 0 ? box + `<p class="sh-lead">${insLead}${sp.drill ? '答えを（　）に書きましょう。' : '途中の式も書きましょう。'}${problems.some(p => /<i>/.test(p.q)) ? '文字を含む分母・除数は0でないものとします。' : ''}</p>` : '';
+    const lead = pi === 0 ? box + `<p class="sh-lead">${insLead}${sp.drill ? '答えを（　）に書きましょう。' : problems.some(p => p.draw) ? 'グラフは、通る点をはっきりとって、直線は定規でかきましょう。' : problems.every(p => p.gr) ? '求め方も書きましょう。' : '途中の式も書きましょう。'}${problems.some(p => !p.gr && /<i>/.test(p.q)) ? '文字を含む分母・除数は0でないものとします。' : ''}</p>` : '';
     return wrapPage(header('q', S) + lead +
-      `<div class="grid ${cols === 2 ? 'c2' : ''} ${compact ? 'compact' : ''}" style="--cols:${cols};--rowh:${rowh.toFixed(1)}mm">${cells}</div>` +
+      `<div class="grid ${cols === 2 ? 'c2' : ''} ${compact ? 'compact' : ''}${sp.gfig && rowh < 42 ? ' tight' : ''}" style="--cols:${cols};--rowh:${rowh.toFixed(1)}mm">${cells}</div>` +
       footer(S, pi + 1, pages.length));
   }).join('');
 }
 function renderAnswers(S) {
   const { problems } = S;
-  const per = 42;
+  // かく問題の答えは図も出すので、1枚に15問まで
+  const draw = problems.some(p => p.draw), per = draw ? 15 : 42;
   const pages = chunk(problems, per);
   return pages.map((ps, pi) => {
     const rows = Math.max(1, Math.ceil(ps.length / 3));
-    const cells = ps.map(p => `<div class="arow"><div class="pnum">(${p.n})</div><div class="av">${p.a}</div></div>`).join('');
+    const cells = ps.map(p => `<div class="arow${p.draw ? ' adraw' : ''}"><div class="pnum">(${p.n})</div><div class="av">${p.a}${p.draw ? `<span class="gfa">${p.fig}</span>` : ''}</div></div>`).join('');
     return wrapPage(header('a', S) + `<div class="agrid" style="grid-template-rows:repeat(${rows}, auto)">${cells}</div>` + footer(S, pi + 1, pages.length));
   }).join('');
 }
@@ -265,7 +269,7 @@ function explainItem(p) {
     return row(l, body, isDt ? 'edt' : '') + why;
   }).join('');
   return `<div class="eitem"><div class="ehead"><span class="pnum">(${p.n})</span><span class="eins">${p.ins}</span></div>` +
-    `<div class="ew">${row('', p.qe || p.q, 'eqq')}${steps}${row('<b>答</b>', p.a, 'ea')}</div></div>`;
+    `<div class="ew">${row('', p.qe || p.q, 'eqq')}${p.fig !== undefined ? row('', `<span class="gfa">${p.fig}</span>`) : ''}${steps}${row('<b>答</b>', p.a, 'ea')}</div></div>`;
 }
 function renderExplain(S) {
   const { problems } = S;
@@ -324,8 +328,8 @@ function renderSheets() {
   $('#codeText').textContent = toCode(state);
   const sp = spaceFor(problems), per = sp.rows * state.cols;
   const sheets = Math.ceil(Math.max(problems.length, 1) / per);
-  const autoName = { s: 'せまい', m: 'ふつう', l: '広い' }[sp.key];
-  $('#pageInfo').textContent = `${sp.auto && problems.length ? `おまかせで「${autoName}」にしています。` : ''}${state.space === 'b' && sp.hsd ? 'わり算の筆算は書く行が多いので、1枚8問にしています。' : ''}問題用紙は1枚に${per}問まで入ります（いまは ${sets.length > 1 ? `${sets.length}種類 × ${sheets}枚` : `${sheets}枚`}）。`;
+  const autoName = { b: '基本', s: 'せまい', m: 'ふつう', l: '広い' }[sp.key];
+  $('#pageInfo').textContent = `${sp.auto && problems.length ? `おまかせで「${autoName}」にしています。` : ''}${['d', 's', 'm'].includes(state.space) && sp.gfig ? 'グラフの図を入れるので、「基本」の広さにしています。' : ''}${state.space === 'b' && sp.hsd ? 'わり算の筆算は書く行が多いので、1枚8問にしています。' : ''}問題用紙は1枚に${per}問まで入ります（いまは ${sets.length > 1 ? `${sets.length}種類 × ${sheets}枚` : `${sheets}枚`}）。`;
   $('#codeText').closest('.code-chip').classList.toggle('multi', sets.length > 1);
   $('#retryBanner').hidden = !state.retry;
   if (state.retry) {

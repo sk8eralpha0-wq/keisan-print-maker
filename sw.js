@@ -5,10 +5,10 @@
  *  - つながらないときだけ、保存しておいたファイルを使う
  *  ファイルを足したら PRECACHE にも足し、CACHE の数字を1つ上げる
  * ========================================================= */
-const CACHE = 'kpm-1';
+const CACHE = 'kpm-2';
 const PRECACHE = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
-  'js/math.js', 'js/expr.js', 'js/units.js', 'js/drills.js', 'js/elem.js', 'js/elem2.js',
+  'js/math.js', 'js/expr.js', 'js/units.js', 'js/drills.js', 'js/elem.js', 'js/elem2.js', 'js/graph.js',
   'js/grade.js', 'js/code.js', 'js/presets.js', 'js/steps.js', 'js/app.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
