@@ -107,7 +107,7 @@ function genAddSub(r, lv, o) {
     // 2つの数のときは教科書どおりの途中式：(−3)＋(−5)＝−(3＋5)、(＋3)＋(−5)＝−(5−3)
     if (n === 2) {
       const [a, b] = vals.map(Math.abs), sg = ans < 0 ? MINUS : '+';
-      p.steps = [t === 3 ? eqL(sg + '(' + a + op('+') + b + ')') : eqL(sg + '(' + Math.max(a, b) + op(MINUS) + Math.min(a, b) + ')')];
+      p.steps = [...signDt(new Q(vals[0]), new Q(vals[1])), t === 3 ? eqL(sg + '(' + a + op('+') + b + ')') : eqL(sg + '(' + Math.max(a, b) + op(MINUS) + Math.min(a, b) + ')')];
     }
     return p;
   }
@@ -119,7 +119,7 @@ function genAddSub(r, lv, o) {
     if (o.ver >= 2 && vals[0] > 0 && ev(node).n > 0) retry();
     if (vals.length === 2) { // 解説：−5＋2＝−(5−2)、−3−4＝−(3＋4) のように絶対値で考える
       const p = exprProblem(INS_CALC, node), [a, b] = vals.map(Math.abs), sg = ev(node).n < 0 ? MINUS : '+';
-      p.steps = [Math.sign(vals[0]) === Math.sign(vals[1]) ? eqL(sg + '(' + a + op('+') + b + ')') : eqL(sg + '(' + Math.max(a, b) + op(MINUS) + Math.min(a, b) + ')')];
+      p.steps = [...signDt(new Q(vals[0]), new Q(vals[1])), Math.sign(vals[0]) === Math.sign(vals[1]) ? eqL(sg + '(' + a + op('+') + b + ')') : eqL(sg + '(' + Math.max(a, b) + op(MINUS) + Math.min(a, b) + ')')];
       return p;
     }
   } else if (lv === 1 && o.n && o.n !== 2) { // 項の数を指定：加法だけ／減法だけを n 項

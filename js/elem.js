@@ -457,6 +457,58 @@ const hsBlank = (n) => [...Array(Math.max(0, n))].map(() => hsRow());
 function hsPoint(row, col) { hsPut(row, col, '', 'pt'); }
 
 /** たし算・ひき算の筆算（小数点の位置をそろえる） */
+/* ---- くわしい解説：筆算の手順を、位ごと・けたごとに書く ---- */
+const HS_PLACE = ['一', '十', '百', '千', '一万', '十万', '百万'];
+const placeName = (e) => (e >= 0 ? (HS_PLACE[e] || `10^${e}`) + 'の位' : `1/${10 ** -e}の位`);
+function hsAddSubDt(A, B, s) {
+  const F = Math.max(A.k, B.k), a = A.m * 10 ** (F - A.k), b = B.m * 10 ** (F - B.k);
+  const n = Math.max(String(a).length, String(b).length), na = String(a).length, nb = String(b).length, out = [];
+  let c = 0;
+  for (let i = 0; i < n; i++) {
+    const x = Math.floor(a / 10 ** i) % 10, y = Math.floor(b / 10 ** i) % 10, pl = placeName(i - F), last = i === n - 1;
+    if (s > 0) {
+      const v = x + y + c; if ((i >= nb || i >= na) && !c) break; // あとは上の数をそのままおろす
+      const up = v > 9;
+      out.push(`${pl}：${i >= nb ? x : i >= na ? y : `${x}＋${y}`}${c ? '＋くり上げた1' : ''}＝${v}${up ? (last ? '' : `（${v % 10} を書いて、1 くり上げる）`) : ''}`);
+      c = up ? 1 : 0;
+    } else {
+      if (i >= nb && !c) break;
+      if (i >= nb && x) { if (x > 1 || !last) out.push(`${pl}：${x} は1かしたので ${x - 1}`); break; }
+      const t = x - c, br = t < y, pre = c ? `${x} は1かしたので ${t}。` : '';
+      if (c && t < 0) { out.push(`${pl}：0 は、上の位から1かりて 10、下の位に1かしたので 9。9−${y}＝${9 - y}`); c = 1; continue; }
+      out.push(`${pl}：${pre}${br ? `${t} から ${y} はひけないので、上の位から1かりて ${t + 10}−${y}＝${t + 10 - y}` : `${t}−${y}＝${t - y}`}`);
+      c = br ? 1 : 0;
+    }
+  }
+  if (F) out.push('小数点は、上の数とそろえて同じ位置にうつ');
+  if (F && (a + s * b) % 10 === 0) out.push('小数点より右の、終わりの 0 は消す');
+  return out.map(t => dt(t, ''));
+}
+function hsMulDt(A, B) {
+  const ds = String(B.m).split('').reverse().map(Number), out = [], parts = [];
+  ds.forEach((g, j) => {
+    if (!g) { if (ds.length > 1) out.push(`${HS_PLACE[j]}の位の 0 をかけると 0 なので、書かずに次の位へ`); return; }
+    parts.push(A.m * g * 10 ** j);
+    out.push(ds.length > 1 ? `かける数の${HS_PLACE[j]}の位：${A.m}×${g}＝${A.m * g}${j ? `（${j}つ左にずらして書く）` : ''}` : `${A.m}×${g} を、一の位から順に計算して ${A.m * g}`);
+  });
+  if (parts.length > 1) out.push(`たてにたす：${parts.join('＋')}＝${A.m * B.m}`);
+  if (A.k + B.k) out.push(`小数点より右のけた数は、${A.k && B.k ? `${A.k}＋${B.k}＝${A.k + B.k}` : `${A.k + B.k}`} けた。答えも、右から ${A.k + B.k} けたのところに小数点をうつ`);
+  if (A.k + B.k && (A.m * B.m) % 10 === 0) out.push('小数点より右の、終わりの 0 は消す');
+  return out.map(t => dt(t, ''));
+}
+function hsDivDt(res) {
+  const { d, qs, D, X } = res, out = [];
+  let cur = 0, on = false;
+  D.forEach((g, i) => {
+    const down = on; cur = cur * 10 + g; const q = qs[i];
+    if (!on && !q) return;
+    on = true;
+    out.push(`${down ? `${g} をおろして ` : ''}${cur}÷${d}：` + (q ? `${q} をたてる。${d}×${q}＝${d * q}、${cur}−${d * q}＝${cur - d * q}` : `${d} より小さいので、0 をたてる`));
+    cur -= d * q;
+  });
+  if (X.k || D.length > dstr(X).i.length) out.push('商の小数点は、わられる数の小数点の真上にうつ');
+  return out.map(t => dt(t, ''));
+}
 function hsAddSub(A, B, s, full) {
   const F = Math.max(A.k, B.k), sc = (x) => x.m * 10 ** (F - x.k);
   const R = dn(s > 0 ? sc(A) + sc(B) : sc(A) - sc(B), F);
@@ -581,7 +633,7 @@ function hsDiv(A, B, rem) {
     if (st.line) for (let i = st.line[0]; i <= st.line[1]; i++) hsPut(row, col(i), '', 'bt');
     rows.push(row);
   }
-  return { html: hsTable(rows, nc, 'hsd'), X, d, qs, nc };
+  return { html: hsTable(rows, nc, 'hsd'), X, d, qs, nc, D };
 }
 /** 問題用紙の、わり算の筆算の形（答えを書く前） */
 function hsDivQ(A, B, room, res) {
@@ -627,7 +679,7 @@ function genHsAS(r, lv, o) {
     if (s < 0 && dval(A).eq(dval(B))) retry();
   }
   const q = hsAddSub(A, B, s, false), f = hsAddSub(A, B, s, true);
-  return hsProblem(HS_INS, dH(A) + op(s > 0 ? '+' : MINUS) + dH(B), q.html, dAns(f.R), [lbl('筆算') + f.html]);
+  return hsProblem(HS_INS, dH(A) + op(s > 0 ? '+' : MINUS) + dH(B), q.html, dAns(f.R), [lbl('筆算') + f.html, ...hsAddSubDt(A, B, s)]);
 }
 function genHsMul(r, lv, o) {
   const t = o.t;
@@ -639,7 +691,7 @@ function genHsMul(r, lv, o) {
   else if (t === 1) { A = dn(r.int(11, 99), 1); B = dn(nz(12, 99), r.pick([1, 2])); if (A.m % 10 === 0) A.m++; }
   else { A = dn(r.int(102, 999)); B = dn(nz(112, 999)); }
   const P = dn(A.m * B.m, A.k + B.k);
-  return hsProblem(HS_INS, dH(A) + op('×') + dH(B), hsMul(A, B, false), dAns(P), [lbl('筆算') + hsMul(A, B, true)]);
+  return hsProblem(HS_INS, dH(A) + op('×') + dH(B), hsMul(A, B, false), dAns(P), [lbl('筆算') + hsMul(A, B, true), ...hsMulDt(A, B)]);
 }
 function genHsDiv(r, lv, o) {
   const t = o.t;
@@ -671,7 +723,7 @@ function genHsDiv(r, lv, o) {
   else a = fn(qv, 'bare', !qv.isInt);
   const steps = [];
   if (B.k) steps.push(lbl(`両方の小数点を${B.k}けた右に移して`) + dH(res.X) + op('÷') + res.d);
-  steps.push(lbl('筆算') + res.html);
+  steps.push(lbl('筆算') + res.html, ...hsDivDt(res));
   if (rem && A.m % B.m) steps.push(lbl('たしかめ') + B.m + op('×') + Math.floor(A.m / B.m) + op('+') + (A.m % B.m) + op('=') + A.m);
   return hsProblem(ins, dH(A) + op('÷') + dH(B), hsDivQ(A, B, room, res), a, steps, rem ? 'rem' : 'elem');
 }

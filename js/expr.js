@@ -118,7 +118,7 @@ function rd(n, top = true) {
         if (fracs) {
           const L = n.items.reduce((l, i) => lcm(l, i.t.v.d), 1);
           if (n.items.some(i => i.t.v.d !== L)) {
-            return E.sum(n.items.map(it => [it.s, E.n(it.t.v, 'bare', false, H.frac(it.t.v.abs().n * (L / it.t.v.d), L))]));
+            return E.sum(n.items.map(it => [it.s, E.n(it.t.v, 'bare', false, (it.t.v.n < 0 ? MINUS : '') + H.frac(it.t.v.abs().n * (L / it.t.v.d), L))]));
           }
         }
         // 小学校：3つ以上の数は左から順に計算する
@@ -169,15 +169,73 @@ function rd(n, top = true) {
 /** 途中式（「= …」の行の配列） */
 function evalSteps(node) {
   const out = [];
-  let cur = node;
+  let cur = node, last = null;
   for (let i = 0; i < 14; i++) {
     const nx = rd(cur, true);
     if (!nx) break;
+    const [pre, post] = stepDetail(cur, nx);
     cur = nx;
     const line = op('=') + (cur.k === 'n' && !cur.h ? fn(cur.v, 'bare', cur.dec) : fe(cur));
-    if (line !== out[out.length - 1]) out.push(line);
+    if (line !== last) { out.push(...pre, line, ...post); last = line; }
   }
   return out;
+}
+/** くわしい解説：2つの数のたし算の、符号の決め方（a・b は符号をふくめた数） */
+function signDt(a, b, dec) {
+  const s = a.add(b); if (s.isZero || (a.n > 0 && b.n > 0) || a.isZero || b.isZero) return [];
+  const f = (v) => fn(v.abs(), 'bare', dec), A = a.abs(), B = b.abs(), [big, small] = A.sub(B).n >= 0 ? [A, B] : [B, A];
+  const sg = s.n < 0 ? '−' : '＋';
+  return [dt(a.n < 0 && b.n < 0 ? `どちらも負の数：${f(A)} と ${f(B)} をたして、− をつける`
+    : `正の数と負の数：大きい方の ${f(big)} から ${f(small)} をひいて、${f(big)} の方の符号 ${sg} をつける`, '')];
+}
+/** くわしい解説：cur から nx へ進む1段階の、前と後に書き足す行 */
+function stepDetail(cur, nx) {
+  const pre = [], post = [], items = cur.items;
+  if (!items || !items.every(i => i.t.k === 'n')) return [pre, post];
+  const join = (f) => op('=') + items.map((it, i) => (cur.k === 's' ? (it.s < 0 ? (i ? op(MINUS) : MINUS) : i ? op('+') : '') : i ? op(it.o) : '') + f(it.t)).join('');
+  const dec = anyDec(cur);
+  if (items.some(i => i.t.mx)) { // 帯分数 → 仮分数
+    pre.push(dt('帯分数を仮分数に：分子は「整数×分母＋分子」', join(t => {
+      if (!t.mx) return fe(t, false);
+      const d = t.v.d, w = Math.floor(t.v.n / d); return H.frac(w + op('×') + d + op('+') + (t.v.n - w * d), d);
+    })));
+    return [pre, post];
+  }
+  const cut = (n, d) => { const g = gcd(n, d); if (g > 1) return dt(`まだ約分できる：分母と分子を ${g} でわる`, op('=') + (n < 0 ? MINUS : '') + H.frac(Math.abs(n), d)); return null; };
+  if (cur.k === 's') {
+    const L = items.reduce((l, i) => lcm(l, i.t.v.d), 1), frac = !dec && items.some(i => !i.t.v.isInt || i.t.h);
+    if (frac && items.every((i, k) => i.t.v.n > 0 || (k === 0 && i.t.mode !== 'signed' && i.t.mode !== 'paren'))) { // 先頭だけは −1/3 のような負の数でもよい
+      const neg0 = (t, h) => (t.v.n < 0 ? MINUS : '') + h, an = (t) => Math.abs(t.v.n);
+      if (nx.k === 's' && nx.items.every(i => i.t.h)) { // 通分
+        const ds = [...new Set(items.map(i => i.t.v.d))].filter(d => d > 1);
+        pre.push(dt(ds.length > 1 ? `分母を ${ds.join(' と ')} の最小公倍数 ${L} にそろえる` : `整数も、分母が ${L} の分数になおす`, join(t => {
+          const m = L / t.v.d; return neg0(t, m === 1 ? H.frac(an(t), L) : H.frac(an(t) + op('×') + m, t.v.d + op('×') + m));
+        })));
+      } else if (nx.k === 'n') { // 分子だけを計算
+        const D = items.reduce((l, i) => { const m = /<span>(\d+)<\/span><\/span>$/.exec(i.t.h || ''); return m ? +m[1] : l; }, L);
+        const ns = items.map(i => i.s * i.t.v.n * (D / i.t.v.d)), N = ns.reduce((a, b) => a + b, 0);
+        if (D > 1 && ns.every(Number.isInteger)) {
+          pre.push(dt('分母はそのままで、分子だけを計算する', op('=') + H.frac(ns.map((n, i) => (n < 0 ? (i ? op(MINUS) : MINUS) : i ? op('+') : '') + Math.abs(n)).join(''), D)));
+          const c = N && cut(N, D); if (c) pre.push(c);
+        }
+      }
+    } else if (!frac && nx.k === 'n' && items.length === 2 && !RD_ELEM) {
+      const v = (i) => (i.s < 0 ? i.t.v.neg() : i.t.v);
+      if (items.every(i => i.t.mode !== 'signed')) pre.push(...signDt(v(items[0]), v(items[1]), dec));
+    } else if (!frac && nx.k === 's' && nx.items.length === 2 && items.length >= 3 && !RD_ELEM) { // 正の項と負の項に分ける
+      const sv = items.map(i => (i.s < 0 ? i.t.v.neg() : i.t.v)), ps = sv.filter(x => x.n > 0), ng = sv.filter(x => x.n < 0);
+      const j = (l) => l.map(x => fn(x.abs(), 'bare', dec)).join(op('+'));
+      if (ps.length && ng.length) pre.push(dt('正の数どうし、負の数どうしを集める', op('=') + (ps.length > 1 ? '(' + j(ps) + ')' : j(ps)) + op(MINUS) + (ng.length > 1 ? '(' + j(ng) + ')' : j(ng))));
+    }
+  } else if (cur.k === 'p' && nx.k === 'n' && nx.h && !dec) {
+    const neg = items.filter(i => i.t.v.n < 0).length;
+    if (neg) pre.push(dt(`負の数が${neg}個（${neg % 2 ? '奇数' : '偶数'}個）なので、答えの符号は ${neg % 2 ? '−' : '＋'}`, ''));
+    if (items.some(i => !i.t.v.isInt) && !items.some((i, k) => k && i.o === '÷')) {
+      const N = items.reduce((a, i) => a * i.t.v.n, 1), D = items.reduce((a, i) => a * i.t.v.d, 1), c = cut(N, D);
+      if (c) post.push(c);
+    }
+  }
+  return [pre, post];
 }
 /** 式の木から問題オブジェクトを作る */
 function exprProblem(ins, node) {
@@ -190,14 +248,14 @@ function exprProblem(ins, node) {
 }
 /** くわしい解説：式の形から、気をつけるところを3つまで選ぶ */
 function exprHints(node) {
-  const f = {};
+  const f = {}, dens = [];
   const neg = (t) => t.k === 'n' && t.v.n < 0;
   const walk = (n, inSum) => {
     switch (n.k) {
       case 's':
         n.items.forEach((it, i) => {
           if (i > 0 && neg(it.t)) f[it.s < 0 ? 'subNeg' : 'addNeg'] = true;
-          if (it.t.k === 'n' && !it.t.v.isInt && !it.t.dec) f.fracAdd = (f.fracAdd || 0) + 1;
+          if (it.t.k === 'n' && !it.t.dec) (dens[n.items.length > 1 ? 0 : 1] ||= []).push(it.t.v.d);
           if (it.t.k === 'p' || it.t.k === 'w') f.order = true;
           walk(it.t, true);
         });
@@ -216,13 +274,14 @@ function exprHints(node) {
   };
   walk(node, false);
   const out = [];
-  if (f.order || (f.par && f.pow)) out.push('計算の順番：累乗 → かっこの中 → ×・÷ → ＋・− の順に計算します');
+  if (f.order || (f.par && f.pow)) out.push(`計算の順番：${[f.pow && '累乗', f.par && 'かっこの中', '×・÷', '＋・−'].filter(Boolean).join(' → ')} の順に計算します`);
   if (f.pow) out.push('累乗は、かける数の範囲に注意：−3² ＝ −(3×3) ＝ −9、(−3)² ＝ (−3)×(−3) ＝ 9');
   if (f.sign) out.push('×・÷ の答えの符号は先に決めます：負の数が偶数個なら ＋、奇数個なら −');
   if (f.subNeg) out.push('−(−a) は ＋a になります（負の数をひくのは、正の数をたすのと同じ）');
   if (f.addNeg) out.push('＋(−a) は −a になります（かっこをはずして、ひき算として計算）');
   if (f.div && f.frac) out.push('÷ は、わる数の逆数をかけるかけ算になおせます');
-  if (f.fracAdd >= 2) out.push('分母がちがう分数は、分母をそろえて（通分して）から分子を計算します');
+  const ds = new Set(dens[0] || []);
+  if ([...ds].some(d => d > 1)) out.push(ds.size > 1 ? '分母がちがう分数は、分母をそろえて（通分して）から分子を計算します' : '分母が同じ分数は、分母はそのままで、分子だけを計算します');
   return out.slice(0, 3).map(dh);
 }
 

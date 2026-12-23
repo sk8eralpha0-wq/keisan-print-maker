@@ -541,11 +541,11 @@ function fxProblem(A, B, opi, rem, hs) {
   const ins = (hs ? '筆算で計算しなさい。' : INS) + (rem ? '商は整数で求め、あまりも出しなさい。' : '');
   if (hs) {
     const X = dn(A), Y = dn(B);
-    let q, st;
-    if (opi < 2) { q = hsAddSub(X, Y, opi ? -1 : 1, false).html; st = hsAddSub(X, Y, opi ? -1 : 1, true).html; }
-    else if (opi === 2) { q = hsMul(X, Y, false); st = hsMul(X, Y, true); }
-    else { const res = hsDiv(X, Y, rem); q = hsDivQ(X, Y, 0, res); st = res.html; }
-    const steps = [lbl('筆算') + st];
+    let q, st, how;
+    if (opi < 2) { q = hsAddSub(X, Y, opi ? -1 : 1, false).html; st = hsAddSub(X, Y, opi ? -1 : 1, true).html; how = hsAddSubDt(X, Y, opi ? -1 : 1); }
+    else if (opi === 2) { q = hsMul(X, Y, false); st = hsMul(X, Y, true); how = hsMulDt(X, Y); }
+    else { const res = hsDiv(X, Y, rem); q = hsDivQ(X, Y, 0, res); st = res.html; how = hsDivDt(res); }
+    const steps = [lbl('筆算') + st, ...how];
     if (opi === 3) steps.push(lbl('たしかめ') + B + op('×') + ans + (m ? op('+') + m : '') + op('=') + A);
     return { ...mk(ins, q, a, steps, form), qe };
   }

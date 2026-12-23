@@ -83,8 +83,12 @@ const dh = (t) => `<i class="dh"></i>${t}`;
 const isDetailStep = (s) => s.startsWith('<i class="dt">') || s.startsWith('<i class="dh">');
 
 function decBody(q) {
-  const v = Math.abs(q.n) / q.d;
-  return String(Math.round(v * 1000) / 1000);
+  // わり切れる小数は、3.4375 のように最後まで書く（3けたで丸めると、まちがった答えになる）
+  let r = q.d, k2 = 0, k5 = 0;
+  while (r % 2 === 0) { r /= 2; k2++; }
+  while (r % 5 === 0) { r /= 5; k5++; }
+  const k = r === 1 ? Math.min(9, Math.max(k2, k5)) : 3;
+  return String(+(Math.abs(q.n) / q.d).toFixed(k));
 }
 /**
  * 数の整形
