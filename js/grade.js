@@ -9,13 +9,16 @@ function normInput(s) {
   return String(s)
     .replace(/²/g, '^2').replace(/³/g, '^3')
     .normalize('NFKC')
-    .replace(/ルート|root|sqrt/gi, '√')
+    .replace(/ルート|root|sqrt/gi, '√').replace(/パイ|\bpi\b/gi, 'π')
     .replace(/[−ー－‐–—―]/g, '-').replace(/[×✕*]/g, '*').replace(/÷/g, '/')
     .replace(/[，、]/g, ',').replace(/;/g, ',')
     .replace(/\s+/g, '')
     .replace(/次式$/, '')
     .replace(/(\d+)と(\d+)\/(\d+)/g, '($1+$2/$3)'); // 帯分数「2と1/3」
 }
+
+/** 答えのうしろの単位（cm・cm²・cm³・°・度・角形）をとる */
+const noUnit = (s) => s.replace(/(?:cm(?:\^?[23])?|°|度|角形)$/, '');
 
 /* ---------- 字句・構文解析 ---------- */
 function tokenize(s) {
@@ -24,7 +27,7 @@ function tokenize(s) {
     const c = s[i];
     const m = /^\d+(\.\d+)?/.exec(s.slice(i));
     if (m) { out.push({ t: 'num', v: m[0] }); i += m[0].length; continue; }
-    if (/[a-zA-Zℓ]/.test(c)) { out.push({ t: 'id', v: c }); i++; continue; }
+    if (/[a-zA-Zℓπ]/.test(c)) { out.push({ t: 'id', v: c }); i++; continue; }
     if ('+-*/^()√±,='.includes(c)) { out.push({ t: c }); i++; continue; }
     throw new Error('使えない文字があります：' + c);
   }
@@ -298,6 +301,7 @@ function gradeAnswer(expected, input, form, ctx) {
   const raw = normInput(input);
   if (!raw) return { ok: false, empty: true, msg: '答えを入力してください。' };
   const exp = normInput(expected);
+  if (/^m-/.test(form)) return gradeAnswer(expected, noUnit(raw), form.slice(2), ctx); // 図形の問題は、単位をつけてもよい
   if (form === 'raw') {
     const pairs = (s) => [...s.matchAll(/(\d+)\/\(?(\d+)/g)].map(m => m[1] + '/' + m[2]).join(',');
     const a = pairs(exp.replace(/[()]/g, '')), b = pairs(raw.replace(/[()]/g, ''));
@@ -465,7 +469,7 @@ function astToHTML(n) {
 /** 入力を読み取った結果の表示。{ html } または { err } */
 const esc0 = (s) => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 function previewAnswer(input) {
-  const raw = normInput(input);
+  const raw = noUnit(normInput(input));
   if (!raw) return null;
   if (/[万億兆:]/.test(raw)) return { html: esc0(raw).replace(/:/g, '：') };
   if (/あまり|余り/.test(raw)) return { html: esc0(raw).replace(/(あまり|余り)/, ' あまり ') };

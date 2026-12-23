@@ -11,7 +11,7 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
-const FILES = ['math', 'expr', 'units', 'drills', 'elem', 'elem2', 'graph', 'wordfig', 'word', 'grade', 'code', 'presets', 'steps'];
+const FILES = ['math', 'expr', 'units', 'drills', 'elem', 'elem2', 'graph', 'wordfig', 'word', 'geomfig', 'geom', 'grade', 'code', 'presets', 'steps'];
 const args = process.argv.slice(2);
 const FULL = args.includes('--full');
 const UPDATE = args.includes('--update');
@@ -109,6 +109,10 @@ const CASES = [
   ['1,2,3,6', '1、2、3、6', 'set', 'ok'], ['1,2,3,6', '6,3,2,1', 'set', 'ok'], ['1,2,3,6', '1,2,3', 'set', 'ng'], ['12,24,36', '24,12,36', 'nums', 'ng'],
   ['(2+1/3)', '2と1/3', 'mix', 'ok'], ['(2+1/3)', '7/3', 'mix', 'close'], ['(7)/(3)', '2と1/3', 'impf', 'close'],
   ['0.75', '0.75', 'dec', 'ok'], ['0.75', '3/4', 'dec', 'close'], ['(3)/(4)', '0.75', 'fr', 'close'], ['(3)/(4)', '3/4', 'fr', 'ok'],
+  // 図形：単位はつけてもつけなくてもよい。π・√ の答え
+  ['65', '65°', 'm-num', 'ok'], ['65', '65度', 'm-num', 'ok'], ['65', '56', 'm-num', 'ng'], ['24', '24cm²', 'm-num', 'ok'], ['24', '24㎠', 'm-num', 'ok'], ['12', '12角形', 'm-num', 'ok'],
+  ['12π', '12πcm²', 'm-poly', 'ok'], ['12π', '12パイ', 'm-poly', 'ok'], ['12π', '12', 'm-poly', 'ng'], ['(16π)/(3)', '16/3π cm³', 'm-poly', 'ok'], ['4π+10', '10+4π', 'm-poly', 'ok'], ['16−4π', '16-4π', 'm-poly', 'ok'],
+  ['5√(2)', '5√2cm', 'm-rad', 'ok'], ['5√(2)', '√50', 'm-rad', 'close'],
   ['2.4 あまり 0.2', '2.4あまり0.2', 'rem', 'ok'], ['2.4 あまり 0.2', '2.4あまり2', 'rem', 'ng'],
   ['9 あまり 4', '9あまり4', 'rem', 'ok'], ['9 あまり 4', '9 あまり 3', 'rem', 'ng'], ['9 あまり 4', '9', 'rem', 'ng'], ['12', '12', 'rem', 'ok'],
   ['(17)/(4)', '17/4', 'num', 'ok'], ['(17)/(4)', '4.25', 'num', 'ok'], ['(17)/(4)', '34/8', 'num', 'close'],
@@ -360,7 +364,7 @@ for (let ver = 1; ver <= RULE_VER; ver++) {
   for (const u of UNITS) for (const lv of [1, 2, 3]) for (let t = 0; t < u.types[lv].length; t++) {
     snapNow[`${u.id} LV${lv} ${u.types[lv][t]}${ver > 1 ? ' v' + ver : ''}`] = [true, false].flatMap(int => [1, 2].map(s => {
       const p = makeProblem(u.id, lv, t, null, [s, 99], { int, ver }, null);
-      return `${strip(p.q)} ⇒ ${p.at}`;
+      return `${strip(p.q)}${p.gk ? `【${p.gk}】` : ''} ⇒ ${p.at}`;
     }));
   }
 }

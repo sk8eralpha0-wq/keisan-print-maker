@@ -693,3 +693,16 @@ body.view-e:not(.is-empty) .exp-only { display: inline-flex !important; }
 .stepbox.sb-wf { display: flow-root; } .sbf { float: right; width: 34mm; margin: 0 0 .5mm 3mm; } .sbf .wsvg { height: auto; }
 .sb-wf .sb-row { display: block; margin-bottom: .8mm; } .sb-wf .sb-k { display: inline-block; margin-right: 2.5mm; }
 .sb-wf .sb-flow { display: inline; } .sb-wf .sb-flow > span:not(:first-child) { display: inline-block; }
+
+/* ---------- 図形の問題 ---------- */
+.msvg { display: block; width: 100%; height: 100%; overflow: visible; }
+.msvg text { font-family: var(--sans); font-size: 11.5px; fill: #222; stroke: #fff; stroke-width: 2.4; paint-order: stroke; stroke-linejoin: round; }
+.msvg .mn { font-size: 11px; } .msvg .wi { font-family: var(--math); font-style: italic; font-size: 1.2em; }
+.msvg .ml { fill: none; stroke: #222; stroke-width: 1.1; stroke-linejoin: round; stroke-linecap: round; }
+.msvg .mf { fill: #e3e9f3; } .msvg .mw { fill: #fff; } .msvg .mh { stroke-dasharray: 3 2.4; stroke-width: .8; } .msvg .mt { stroke-width: .8; } .msvg .mb { stroke-width: 2; } .msvg .md { fill: #222; }
+.prob.hasm .wq { font-size: 9.6pt; }
+.prob.hasf.hasm .pbody { grid-template-columns: minmax(0, 1fr) 40mm; }
+.prob.hasf.hasm .wfig { height: min(100%, 30mm); }
+.prob.hasf.hasm .pans { font-size: 12pt; }
+.ew .ewf.ewm { width: 44mm; } .ew .ewf .msvg, .sbf .msvg { height: auto; }
+.sb-geo .sbf { width: 36mm; }

@@ -22,7 +22,7 @@ const SPACE = { b: { h: 44.4, rows: 5 }, d: { h: 14, rows: 15, drill: true }, s:
 /** 小学の単元のまとまり（単元一覧の絞りこみに使う） */
 const ELEM_GROUPS = [
   ['整数', ['0A', '0B', '0U']], ['小数', ['0C', '0D', '0T']], ['分数', ['0E', '0F', '0R']],
-  ['式・くふう', ['0G', '0H', '0I', '0N', '0O']], ['筆算', ['0J', '0K', '0L']], ['数のしくみ', ['0M', '0P', '0Q', '0S']],
+  ['式・くふう', ['0G', '0H', '0I', '0N', '0O']], ['筆算', ['0J', '0K', '0L']], ['数のしくみ', ['0M', '0P', '0Q', '0S']], ['図形', ['0V', '0W', '0X', '0Y']],
 ];
 /** 単元一覧に出す単元（小学はまとまりで絞りこめる） */
 const DEFAULT = {
@@ -111,7 +111,7 @@ function stepBox() {
   const T = STEPS[state.step.t], s = T && T.steps[state.step.s];
   if (!s) return '';
   const ex = stepExample(state.step.t, state.step.s);
-  return `<div class="stepbox${ex.fig ? ' sb-fig' : ''}${ex.wp ? ' sb-word' : ''}${ex.wf ? ' sb-wf' : ''}">${ex.wf ? `<div class="sbf">${ex.wf}</div>` : ''}${ex.fig ? `<span class="gfa">${ex.fig}</span>` : ''}
+  return `<div class="stepbox${ex.fig ? ' sb-fig' : ''}${ex.wp ? ' sb-word' : ''}${ex.wf ? ' sb-wf' : ''}${ex.geo ? ' sb-word sb-geo' : ''}">${ex.wf ? `<div class="sbf">${ex.wf}</div>` : ''}${ex.fig ? `<span class="gfa">${ex.fig}</span>` : ''}
       <div class="sb-row"><span class="sb-k">ポイント</span><span>${esc(s.tip)}</span></div>
       <div class="sb-row"><span class="sb-k">例</span>${ex.steps.every(x => x.startsWith(op('=')))
         ? `<span class="sb-ex">${ex.q}${ex.steps.join('')}${op('=')}${ex.a}</span>` // ＝ でつながる計算は1行で
@@ -140,7 +140,7 @@ function spaceFor(problems) {
   if (key === 'b' && hsd) key = 'l';
   // グラフのある問題は、図の大きさがいるので「基本」（1枚10問）より せまくしない
   const gfig = problems.some(p => p.fig !== undefined);
-  const wp = problems.some(p => p.wp); // 文章題も、文と式を書く場所がいる
+  const wp = problems.some(p => p.wp || p.geo); // 文章題・図形も、図と式を書く場所がいる
   if ((gfig || wp) && ['d', 's', 'm'].includes(key)) key = 'b';
   const sp = { ...SPACE[key], key, hsd, gfig, wp, auto: state.space === 'a' };
   if (!sp.drill || !problems.some(p => String(p.q).includes('class="sys"'))) return sp;
@@ -190,7 +190,7 @@ function renderQuestions(S) {
           <div class="pbody">${showIns && p.ins ? `<div class="pins">${p.ins}</div>` : ''}<div class="drow"><div class="pq">${p.q}</div><span class="dbox" style="--bw:${dboxW(p)}mm"><span class="pans">${p.a}</span></span></div></div>
           <button class="reroll no-print" title="この問題だけ作り直す" aria-label="${p.n}番を作り直す">↻</button>
         </div>`;
-      return `<div class="prob${p.fig !== undefined ? ' hasg' : ''}${p.wp ? ' hasw' : ''}${p.wf ? ' hasf' : ''}" data-i="${p.n - 1}" data-v="${S.v}">
+      return `<div class="prob${p.fig !== undefined ? ' hasg' : ''}${p.wp ? ' hasw' : ''}${p.wf ? ' hasf' : ''}${p.geo ? ' hasm' : ''}" data-i="${p.n - 1}" data-v="${S.v}">
           <div class="pnum">(${p.n})</div>
           <div class="pbody">${showIns && p.ins ? `<div class="pins">${p.ins}</div>` : ''}<div class="pq">${p.q}</div><div class="pans">${p.a}${eqnH(p)}</div>${p.wf ? `<div class="wfig">${p.wf}</div>` : ''}</div>
           <button class="reroll no-print" title="この問題だけ作り直す" aria-label="${p.n}番を作り直す">↻</button>
@@ -272,7 +272,7 @@ function explainItem(p) {
     return row(l, body, isDt ? 'edt' : '') + why;
   }).join('');
   return `<div class="eitem"><div class="ehead"><span class="pnum">(${p.n})</span><span class="eins">${p.ins}</span></div>` +
-    `<div class="ew">${row('', p.qe || p.q, 'eqq')}${p.wf ? `<div class="ewf">${p.wf}</div>` : ''}${p.fig !== undefined ? row('', `<span class="gfa">${p.fig}</span>`) : ''}${steps}${row('<b>答</b>', p.a, 'ea')}</div></div>`;
+    `<div class="ew">${row('', p.qe || p.q, 'eqq')}${p.wf ? `<div class="ewf${p.geo ? ' ewm' : ''}">${p.wf}</div>` : ''}${p.fig !== undefined ? row('', `<span class="gfa">${p.fig}</span>`) : ''}${steps}${row('<b>答</b>', p.a, 'ea')}</div></div>`;
 }
 function renderExplain(S) {
   const { problems } = S;
@@ -332,7 +332,7 @@ function renderSheets() {
   const sp = spaceFor(problems), per = sp.rows * state.cols;
   const sheets = Math.ceil(Math.max(problems.length, 1) / per);
   const autoName = { b: '基本', s: 'せまい', m: 'ふつう', l: '広い' }[sp.key];
-  $('#pageInfo').textContent = `${sp.auto && problems.length ? `おまかせで「${autoName}」にしています。` : ''}${['d', 's', 'm'].includes(state.space) && sp.gfig ? 'グラフの図を入れるので、「基本」の広さにしています。' : ''}${['d', 's', 'm'].includes(state.space) && sp.wp && !sp.gfig ? '文章題は書く場所がいるので、「基本」の広さにしています。' : ''}${state.space === 'b' && sp.hsd ? 'わり算の筆算は書く行が多いので、1枚8問にしています。' : ''}問題用紙は1枚に${per}問まで入ります（いまは ${sets.length > 1 ? `${sets.length}種類 × ${sheets}枚` : `${sheets}枚`}）。`;
+  $('#pageInfo').textContent = `${sp.auto && problems.length ? `おまかせで「${autoName}」にしています。` : ''}${['d', 's', 'm'].includes(state.space) && sp.gfig ? 'グラフの図を入れるので、「基本」の広さにしています。' : ''}${['d', 's', 'm'].includes(state.space) && sp.wp && !sp.gfig ? '文章題・図形の問題は、図と式を書く場所がいるので、「基本」の広さにしています。' : ''}${state.space === 'b' && sp.hsd ? 'わり算の筆算は書く行が多いので、1枚8問にしています。' : ''}問題用紙は1枚に${per}問まで入ります（いまは ${sets.length > 1 ? `${sets.length}種類 × ${sheets}枚` : `${sheets}枚`}）。`;
   $('#codeText').closest('.code-chip').classList.toggle('multi', sets.length > 1);
   $('#retryBanner').hidden = !state.retry;
   if (state.retry) {
