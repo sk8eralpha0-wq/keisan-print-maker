@@ -381,7 +381,7 @@ function stepExample(ti, si) {
   for (let k = 0; k < 40; k++) {
     const p = makeProblem(s.u, s.l, s.t, s.cfg, [4242, ti, si, k], { int: true, n: s.n, ver: RULE_VER }, null);
     const steps = (p.steps || []).filter(x => x !== p.a && x !== op('=') + p.a && !isDetailStep(x));
-    const ex = { q: p.qe || p.q, steps, a: p.a, fig: p.fig, wp: p.wp };
+    const ex = { q: p.qe || p.q, steps, a: p.a, fig: p.fig, wp: p.wp, wf: p.wf };
     if (p.wp) { // 文章題は、短い問題を手本にする
       if (!best || text(p.q).length < text(best.q).length) best = ex;
       if (k < 12) continue; return best;

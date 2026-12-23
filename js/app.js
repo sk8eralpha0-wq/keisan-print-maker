@@ -111,7 +111,7 @@ function stepBox() {
   const T = STEPS[state.step.t], s = T && T.steps[state.step.s];
   if (!s) return '';
   const ex = stepExample(state.step.t, state.step.s);
-  return `<div class="stepbox${ex.fig ? ' sb-fig' : ''}${ex.wp ? ' sb-word' : ''}">${ex.fig ? `<span class="gfa">${ex.fig}</span>` : ''}
+  return `<div class="stepbox${ex.fig ? ' sb-fig' : ''}${ex.wp ? ' sb-word' : ''}${ex.wf ? ' sb-wf' : ''}">${ex.wf ? `<div class="sbf">${ex.wf}</div>` : ''}${ex.fig ? `<span class="gfa">${ex.fig}</span>` : ''}
       <div class="sb-row"><span class="sb-k">ポイント</span><span>${esc(s.tip)}</span></div>
       <div class="sb-row"><span class="sb-k">例</span>${ex.steps.every(x => x.startsWith(op('=')))
         ? `<span class="sb-ex">${ex.q}${ex.steps.join('')}${op('=')}${ex.a}</span>` // ＝ でつながる計算は1行で
@@ -190,9 +190,9 @@ function renderQuestions(S) {
           <div class="pbody">${showIns && p.ins ? `<div class="pins">${p.ins}</div>` : ''}<div class="drow"><div class="pq">${p.q}</div><span class="dbox" style="--bw:${dboxW(p)}mm"><span class="pans">${p.a}</span></span></div></div>
           <button class="reroll no-print" title="この問題だけ作り直す" aria-label="${p.n}番を作り直す">↻</button>
         </div>`;
-      return `<div class="prob${p.fig !== undefined ? ' hasg' : ''}${p.wp ? ' hasw' : ''}" data-i="${p.n - 1}" data-v="${S.v}">
+      return `<div class="prob${p.fig !== undefined ? ' hasg' : ''}${p.wp ? ' hasw' : ''}${p.wf ? ' hasf' : ''}" data-i="${p.n - 1}" data-v="${S.v}">
           <div class="pnum">(${p.n})</div>
-          <div class="pbody">${showIns && p.ins ? `<div class="pins">${p.ins}</div>` : ''}<div class="pq">${p.q}</div><div class="pans">${p.a}${eqnH(p)}</div></div>
+          <div class="pbody">${showIns && p.ins ? `<div class="pins">${p.ins}</div>` : ''}<div class="pq">${p.q}</div><div class="pans">${p.a}${eqnH(p)}</div>${p.wf ? `<div class="wfig">${p.wf}</div>` : ''}</div>
           <button class="reroll no-print" title="この問題だけ作り直す" aria-label="${p.n}番を作り直す">↻</button>
         </div>`;
     }).join('');
@@ -272,7 +272,7 @@ function explainItem(p) {
     return row(l, body, isDt ? 'edt' : '') + why;
   }).join('');
   return `<div class="eitem"><div class="ehead"><span class="pnum">(${p.n})</span><span class="eins">${p.ins}</span></div>` +
-    `<div class="ew">${row('', p.qe || p.q, 'eqq')}${p.fig !== undefined ? row('', `<span class="gfa">${p.fig}</span>`) : ''}${steps}${row('<b>答</b>', p.a, 'ea')}</div></div>`;
+    `<div class="ew">${row('', p.qe || p.q, 'eqq')}${p.wf ? `<div class="ewf">${p.wf}</div>` : ''}${p.fig !== undefined ? row('', `<span class="gfa">${p.fig}</span>`) : ''}${steps}${row('<b>答</b>', p.a, 'ea')}</div></div>`;
 }
 function renderExplain(S) {
   const { problems } = S;
