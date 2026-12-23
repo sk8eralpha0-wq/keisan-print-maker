@@ -302,6 +302,13 @@ function gradeAnswer(expected, input, form, ctx) {
   if (!raw) return { ok: false, empty: true, msg: '答えを入力してください。' };
   const exp = normInput(expected);
   if (/^m-/.test(form)) return gradeAnswer(expected, noUnit(raw), form.slice(2), ctx); // 図形の問題は、単位をつけてもよい
+  if (form === 'pf') {
+    // 証明の□・合同条件：順に「、」で区切って書く。AC＝CA、∠ABC＝∠CBA と書いてもよい
+    const nz = (x) => x.replace(/が?(それぞれ|すべて)等しい$/, '').replace(/[A-Z]{2,3}/g, w => [w, [...w].reverse().join('')].sort()[0]);
+    const a = exp.split(',').map(nz), b = raw.split(',').map(nz);
+    if (a.join() === b.join()) return { ok: true };
+    return { ok: false, msg: b.length < a.length ? '答えが足りません。順に「、」で区切って書きましょう。' : '図に印をつけて、対応する辺や角を確かめましょう。' };
+  }
   if (form === 'raw') {
     const pairs = (s) => [...s.matchAll(/(\d+)\/\(?(\d+)/g)].map(m => m[1] + '/' + m[2]).join(',');
     const a = pairs(exp.replace(/[()]/g, '')), b = pairs(raw.replace(/[()]/g, ''));
@@ -471,6 +478,7 @@ const esc0 = (s) => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;
 function previewAnswer(input) {
   const raw = noUnit(normInput(input));
   if (!raw) return null;
+  if (/[∠△組は≡∽∥⊥辺]|[A-Z]{2}/.test(raw)) return { html: esc0(raw).replace(/,/g, '、') };
   if (/[万億兆:]/.test(raw)) return { html: esc0(raw).replace(/:/g, '：') };
   if (/あまり|余り/.test(raw)) return { html: esc0(raw).replace(/(あまり|余り)/, ' あまり ') };
   try {

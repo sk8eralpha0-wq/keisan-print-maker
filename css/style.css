@@ -706,3 +706,22 @@ body.view-e:not(.is-empty) .exp-only { display: inline-flex !important; }
 .prob.hasf.hasm .pans { font-size: 12pt; }
 .ew .ewf.ewm { width: 44mm; } .ew .ewf .msvg, .sbf .msvg { height: auto; }
 .sb-geo .sbf { width: 36mm; }
+/* ---------- 図形の証明 ---------- */
+.prob.hasp .pbody { display: flex; flex-direction: column; height: calc(var(--rowh) - 3mm); }
+.prob.hasp .pq, .prob.hasp .pq .wq { font-size: 9.4pt; line-height: 1.4; }
+.pfg { float: right; width: 30mm; margin: .4mm 0 0 1mm; } .pfg .msvg { height: auto; }
+.ppf { font-family: var(--sans); font-size: 9pt; line-height: 5.3mm; margin-top: .4mm; }
+.pbx { display: inline-block; position: relative; box-sizing: border-box; width: var(--w); height: 5.1mm; border: .25mm solid #444; vertical-align: baseline; line-height: 4.6mm; text-align: center; padding-left: 2.6mm; white-space: nowrap; }
+.pbx b { position: absolute; left: .4mm; top: 0; font-size: 6.2pt; font-weight: 400; color: #555; }
+.pbx .pba { visibility: hidden; color: var(--red); font-size: 8.6pt; }
+.show-ans .set[data-set="q"] .pbx .pba { visibility: visible; }
+.pwr { position: relative; flex: 1; min-height: 0; overflow: hidden; } .pwr .pfg { width: 38mm; }
+.pln i { display: block; height: 7mm; border-bottom: .2mm solid #bbb; overflow: hidden; }
+/* 答えの赤字に、けい線がかからないように */
+.show-ans .set[data-set="q"] .pln { visibility: hidden; }
+.pwr .pans { position: absolute; left: 0; right: 0; top: 1.5mm; margin: 0; font-size: 12pt; } .pwr .pans::before { content: ''; float: right; width: 40mm; height: 31mm; }
+.pmd > span { display: block; line-height: 1.5; } .arow .pmd { font-size: 8pt; font-family: var(--sans); }
+.pwr .pmd { font-family: var(--sans); font-size: 8.4pt; } .arow .pal { font-size: 7.6pt; }
+.sb-pr .sbf { width: 27mm; }
+.prob.hasf.hasm.haswd .pbody { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); } .prob.hasf.hasm.haswd .wfig { grid-column: 1; grid-row: 3; height: min(100%, 25mm); }
+.ew .ewf.ewd { width: 74mm; } .sb-wd .sbf { width: 62mm; }

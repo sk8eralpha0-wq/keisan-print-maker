@@ -11,7 +11,7 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
-const FILES = ['math', 'expr', 'units', 'drills', 'elem', 'elem2', 'graph', 'wordfig', 'word', 'geomfig', 'geom', 'grade', 'code', 'presets', 'steps'];
+const FILES = ['math', 'expr', 'units', 'drills', 'elem', 'elem2', 'graph', 'wordfig', 'word', 'geomfig', 'geom', 'proof', 'grade', 'code', 'presets', 'steps'];
 const args = process.argv.slice(2);
 const FULL = args.includes('--full');
 const UPDATE = args.includes('--update');
@@ -133,6 +133,9 @@ const CASES = [
   ['2^(2)×3×5', '2^2×3×5', 'prime', 'ok'], ['2^(2)×3×5', '2²×3×5', 'prime', 'ok'], ['2^(2)×3×5', '4×3×5', 'prime', 'close'], ['2^(2)×3×5', '60', 'prime', 'close'],
   ['y=−(1)/(3)x−(5)/(3)', 'y=(-x-5)/3', 'expr', 'ok'], ['h=(2S)/(a)', 'h=2S/a', 'expr', 'ok'], ['h=(2S)/(a)', 'h=2a/S', 'expr', 'ng'],
   ['(3)/(6)，(1)/(6)', '3/6, 1/6', 'raw', 'ok'], ['(3)/(6)，(1)/(6)', '1/2,1/6', 'raw', 'ng'],
+  // 証明：辺や角は、文字の順が逆でもよい。「がそれぞれ等しい」は省いてもよい
+  ['∠CBA，共通，3組の辺', '∠ABC、共通、3組の辺', 'pf', 'ok'], ['AC，共通', 'CA、共通', 'pf', 'ok'], ['∠ABC，共通', '∠BAC、共通', 'pf', 'ng'], ['AC，共通', 'AC', 'pf', 'ng'],
+  ['3組の辺がそれぞれ等しい', '3組の辺', 'pf', 'ok'], ['2組の辺とその間の角がそれぞれ等しい', '1組の辺とその両端の角', 'pf', 'ng'],
   ['3次式', '3', 'degree', 'ok'], ['3次式', '3次式', 'degree', 'ok'], ['3次式', '2', 'degree', 'ng'],
 ];
 for (const [exp, inp, form, want] of CASES) {

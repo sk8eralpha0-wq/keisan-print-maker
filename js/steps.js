@@ -473,6 +473,27 @@ const STEPS = [
     { name: '円錐の体積', tip: '高さ・半径・母線で直角三角形を作る', level: '3', units: { '3E': { n: 10, types: ['円錐の体積'] } } },
     { name: '三平方の定理 総まとめ', tip: '直角三角形を見つけて、斜辺を確かめる', level: 'M', units: { '3E': { n: 20 } } },
   ] },
+  { g: 2, key: 'j-cong', topic: '三角形の合同と証明', steps: [
+    { name: '合同な図形の辺・角', tip: '△ABC≡△DEF は、対応する順に書いてある', level: '1', units: { '2E': { n: 10, types: ['合同な図形の辺・角'] } } },
+    { name: '合同条件を答える', tip: '「3組の辺」「2組の辺とその間の角」「1組の辺とその両端の角」', level: '1', units: { '2E': { n: 10, types: ['合同条件を答える'] } } },
+    { name: '仮定と結論', tip: '「ならば」の前が仮定、後が結論', level: '1', units: { '2E': { n: 10, types: ['仮定と結論'] } } },
+    { name: '等しい辺・角を見つける', tip: '共通な辺・角、対頂角を図からさがす', level: '1', units: { '2E': { n: 10, types: ['等しい辺・角を見つける'] } } },
+    { name: '穴うめ 共通な辺', tip: '重なっている辺は「共通」。AM＝AM のように書く', level: '2', units: { '2E': { n: 6, types: ['穴うめ（共通な辺）'] } } },
+    { name: '穴うめ 対頂角・錯角', tip: '平行線があれば、錯角が等しい', level: '2', units: { '2E': { n: 6, types: ['穴うめ（対頂角・錯角）'] } } },
+    { name: '穴うめ 直角三角形', tip: '90° の角と斜辺が等しいことを、まず書く', level: '2', units: { '2E': { n: 6, types: ['穴うめ（直角三角形）'] } } },
+    { name: '穴うめ 辺や角が等しい証明', tip: '合同を言ってから「対応する辺（角）は等しい」', level: '3', units: { '2E': { n: 6, types: ['穴うめ（辺や角が等しい証明）'] } } },
+    { name: '証明を書く 三角形の合同', tip: '①②③に等しい組を書き、合同条件でまとめる', level: '3', units: { '2E': { n: 6, types: ['証明を書く（三角形の合同）'] } } },
+    { name: '証明を書く 辺や角が等しい', tip: 'その辺や角をふくむ、2つの三角形をさがす', level: '3', units: { '2E': { n: 6, types: ['証明を書く（辺や角が等しい）'] } } },
+  ] },
+  { g: 3, key: 'j-simp', topic: '三角形の相似と証明', steps: [
+    { name: '相似条件を答える', tip: '「3組の辺の比」「2組の辺の比とその間の角」「2組の角」', level: '1', units: { '3F': { n: 10, types: ['相似条件を答える'] } } },
+    { name: '等しい角を見つける', tip: '共通な角と対頂角を、図からさがす', level: '1', units: { '3F': { n: 10, types: ['等しい角を見つける'] } } },
+    { name: '穴うめ 共通な角', tip: '2つの三角形が重なる所の角は「共通」', level: '2', units: { '3F': { n: 6, types: ['穴うめ（共通な角）'] } } },
+    { name: '穴うめ 対頂角・錯角', tip: '平行線の錯角、円周角も使える', level: '2', units: { '3F': { n: 6, types: ['穴うめ（対頂角・錯角）'] } } },
+    { name: '穴うめ 円・正方形', tip: '同じ弧の円周角は等しい。90° からの引き算も使う', level: '3', units: { '3F': { n: 6, types: ['穴うめ（円・正方形）'] } } },
+    { name: '穴うめ 辺の比の証明', tip: '相似を言ってから「対応する辺の比は等しい」', level: '3', units: { '3F': { n: 6, types: ['穴うめ（辺の比の証明）'] } } },
+    { name: '証明を書く 三角形の相似', tip: '等しい角を2組見つけて、「2組の角」でまとめる', level: '3', units: { '3F': { n: 6, types: ['証明を書く（三角形の相似）'] } } },
+  ] },
 ];
 
 /** ステップを設定に直す（タイトルは「正負の数 ステップ3 たし算のまとめ」） */
@@ -484,6 +505,7 @@ function stepState(ti, si) {
 }
 /** 用紙の上にのせる例題（いつも同じ問題）と途中式 */
 function stepExample(ti, si) {
+  // 証明の手本は、仮定をうつす行を省いて短くする
   const st = { ...stepState(ti, si), seed: 4242, rerolls: {}, retry: null, ver: RULE_VER };
   const s = buildSlots(st)[0];
   // 手本に向く問題を選ぶ：負の数をふくみ、答えが0でなく、途中式があって、式が長すぎないもの
@@ -491,8 +513,8 @@ function stepExample(ti, si) {
   let best = null;
   for (let k = 0; k < 40; k++) {
     const p = makeProblem(s.u, s.l, s.t, s.cfg, [4242, ti, si, k], { int: true, n: s.n, ver: RULE_VER }, null);
-    const steps = (p.steps || []).filter(x => x !== p.a && x !== op('=') + p.a && !isDetailStep(x));
-    const ex = { q: p.qe || p.q, steps, a: p.a, fig: p.fig, wp: p.wp, wf: p.wf, geo: p.geo };
+    const steps = (p.steps || []).filter(x => x !== p.a && x !== op('=') + p.a && !isDetailStep(x) && !((p.pf || p.wr) && /^<span class="lbl">(仮定から|よって)</.test(x))).map(x => (p.pf || p.wr ? x.replace(/ …[①-④]/, '') : x));
+    const ex = { q: p.qe || p.q, steps, a: p.sa || p.a, fig: p.fig, wp: p.wp, wf: p.wf, geo: p.geo, pr: !!(p.pf || p.wr), wd: p.wd };
     if (p.wp) { // 文章題は、短い問題を手本にする
       if (!best || text(p.q).length < text(best.q).length) best = ex;
       if (k < 12) continue; return best;

@@ -20,11 +20,11 @@ const CM2 = 'cm²', CM3 = 'cm³';
 
 function mProb(o) {
   const text = o.q.replace(/[xy]/g, m => H.v(m));
-  return {
-    ins: '', q: `<span class="wq" data-k="${o.k.join(',')}">${text}</span>`, gk: o.k.join(','), gr: true, geo: true, wf: TXT || !o.fig ? '' : o.fig(),
+  return lazyFig({
+    ins: '', q: `<span class="wq" data-k="${o.k.join(',')}">${text}</span>`, gk: o.k.join(','), gr: true, geo: true,
     a: TXT ? me(o.a) : `<span class="nw">${me(o.a)}<span class="gja">${o.u || ''}</span></span>`, form: 'm-' + (o.form || 'num'),
     steps: [dh(o.tip), ...o.st.map(([l, e, d]) => (d ? dt(l, me(e)) : lbl(l) + (/[ぁ-ん]/.test(e) ? mSay(e) : me(e))))],
-  };
+  }, o.fig);
 }
 const mGen = (table) => (r, lv, o) => mProb(table[lv][o.t || 0](r));
 const DEG = '°';

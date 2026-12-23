@@ -184,7 +184,7 @@ function buildProblems(st, v = st.variant || 0) {
     // 解説の最後の行が答えと同じなら省く
     const last = p.steps && p.steps[p.steps.length - 1];
     if (last && (last === p.a || last === op('=') + p.a)) p.steps = p.steps.slice(0, -1);
-    return { ...p, slot: s, u: s.u, l: s.l, n: i + 1 };
+    return Object.assign(p, { slot: s, u: s.u, l: s.l, n: i + 1 }); // p.wf（図）は使うときにかくので、写しを作らない
   });
 }
 
