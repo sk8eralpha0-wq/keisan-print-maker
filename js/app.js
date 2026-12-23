@@ -229,11 +229,20 @@ const WHY = [
   [/^平方根を考えて/, 'x²＝k ならば x＝±√k（＋と−の2つあります）'],
   [/^根号の中を簡単にして/, '√ の中の 2乗の因数は、外に出せます（√(a²b)＝a√b）'],
   [/^分母と分子に.+をかけて/, '分母に √ がない形にします（分母の有理化）'],
+  [/^積が .+になる2数は/, '(x＋a)(x＋b)＝x²＋(a＋b)x＋ab。和が x の係数、積が数の項になる2数を見つけます'],
   [/^①を②に代入して/, '代入法：一方の式を他方に入れて、文字を1つ消します'],
   [/^\(a.*＝/, '乗法の公式（展開の公式）を、そのまま当てはめます'],
   [/^a².*＝\(/, '因数分解の公式を、そのまま当てはめます（展開の公式の逆）'],
   [/^小数を分数になおして/, '小数と分数がまざるときは、分数にそろえると正確に計算できます'],
 ];
+/** 途中式を「何をしたか」と式に分ける（説明の中に分数などの <span> が入っていてもよい） */
+function splitLbl(s) {
+  const head = '<span class="lbl">';
+  if (!s.startsWith(head)) return ['', s];
+  let depth = 1; const re = /<(\/?)span\b[^>]*>/g; re.lastIndex = head.length;
+  for (let m; (m = re.exec(s));) { depth += m[1] ? -1 : 1; if (!depth) return [s.slice(head.length, m.index), s.slice(re.lastIndex)]; }
+  return ['', s];
+}
 /** 解説1問分：左の列に「何をしたか」、右の列に式をそろえて書く。くわしい解説では途中の式と理由も出す */
 function explainItem(p) {
   const detail = state.expDetail;
@@ -245,8 +254,7 @@ function explainItem(p) {
     const isDt = s.startsWith('<i class="dt"></i>');
     if (isDt && !detail) return '';
     if (isDt) s = s.slice(18);
-    const m = /^<span class="lbl">([\s\S]*?)<\/span>/.exec(s);
-    const l = m ? m[1] : '', body = m ? s.slice(m[0].length) : s;
+    const [l, body] = splitLbl(s);
     let why = '';
     const afterDt = prevDt; prevDt = isDt;
     if (detail && l && !isDt && !afterDt) { // 直前の途中の式に理由を書いたときは、くり返さない
@@ -719,6 +727,7 @@ $('#units').addEventListener('click', (e) => {
   const btn = e.target.closest('button'); if (!btn || !btn.closest('.unit')) return;
   const id = btn.closest('.unit').dataset.u, u = UNIT_BY_ID[id], n = state.counts[id] || 0, act = btn.dataset.act;
   const room = MAX_TOTAL - total();
+  if (!n && room <= 0 && ['toggle', 'type', 'tall', 'term', 'optm', 'optr', 'optb'].includes(act)) { toast(`合計は${MAX_TOTAL}問までです。ほかの単元を減らしてから選んでください`); return; }
   if (act === 'exp') { expanded.has(id) ? expanded.delete(id) : expanded.add(id); renderPanel(); return; }
   if (act === 'type' || act === 'tall') {
     let m = maskOf(state, u);

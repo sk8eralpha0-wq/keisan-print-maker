@@ -19,6 +19,33 @@ const N_ = (v, mode = 'paren', dec = false) => E.n(v, mode, dec);
 const termsOf = (p) => p.terms().map(tm => new P([tm]));
 const mul = (...fs) => E.prod(fs.flatMap((f, i) => (i ? ['×', f] : [f])));
 
+/* ---- くわしい解説の途中の式（ふつうの解説には出ない。乱数は使わない） ---- */
+/** 積が a×b になる2数の組を書き出し、和をくらべて見つける */
+function pairDt(a, b) {
+  const c = a * b, s = a + b, list = [];
+  for (const d of divisors(c)) {
+    const e = Math.abs(c) / d; if (d > e) break;
+    // 積が正なら同じ符号（和と同じ符号）、負ならちがう符号（大きい方が和と同じ符号）
+    const u = c > 0 ? (s < 0 ? -d : d) : (s < 0 ? d : -d), v = s < 0 ? -e : e;
+    list.push(`<span class="nw">${fn(v, 'bare')} と ${fn(u, 'bare')}（和 ${fn(u + v, 'bare')}）</span>`);
+  }
+  return dt(`積が ${fn(c, 'bare')} になる2数を書き出し、和が ${fn(s, 'bare')} のものをさがす：${list.join('、')}`, '');
+}
+/** 各項を「共通因数×残り」の形に書き直す */
+const commonDt = (k, inner) => dt('各項を、共通因数とのかけ算で書く', termsOf(inner).map((t, i) => {
+  const neg = t.lead().c.n < 0;
+  return (neg ? (i ? op(MINUS) : MINUS) : i ? op('+') : '') + fp(k) + op('×') + fp(neg ? t.scale(-1) : t);
+}).join(''));
+/** (F)(G)＝0 → F＝0 または G＝0 */
+const zeroDt = (F, G) => (fp(F) === fp(G) ? dt('2乗して0になるのは、かっこの中が0のとき', fp(F) + op('=') + '0')
+  : dt('かけて0になるので、どちらかが0', fp(F) + op('=') + '0 または ' + fp(G) + op('=') + '0'));
+/** 解の公式に a・b・c を入れた式 */
+const formulaDt = (A, B, C) => dt(`公式に a＝${fn(A, 'bare')}、b＝${fn(B, 'bare')}、c＝${fn(C, 'bare')} を入れる`,
+  H.v('x') + op('=') + H.frac(fn(-B, 'bare') + op('±') + H.sqrt(fn(B, 'paren') + H.sup(2) + op(MINUS) + '4' + op('×') + fn(A, 'paren') + op('×') + fn(C, 'paren')), '2' + op('×') + fn(A, 'paren')));
+/** 代入法の最後：①の右辺（a×文字＋b）に、わかった数を入れた式 */
+const substDt = (v, ov, a, b, val) => dt(`①の ${v} に ${fn(val, 'bare')} を入れる`,
+  H.v(ov) + op('=') + (Math.abs(a) === 1 ? (a < 0 ? MINUS + fn(val, 'paren') : fn(val, 'bare')) : fn(a, 'bare') + op('×') + fn(val, 'paren')) + (b ? op(b < 0 ? MINUS : '+') + Math.abs(b) : ''));
+
 /** 同類項をまとめる途中式：list はかっこをはずした後の項（単項式の P） */
 function combSteps(list) {
   const steps = [eqL(seqH(list))];
@@ -649,7 +676,7 @@ function genSimul(r, lv, o) {
       const st = [lbl('①を②に代入して') + fp(X.scale(c)) + op(d < 0 ? MINUS : '+') + (Math.abs(d) === 1 ? '' : Math.abs(d)) + fp(Yx, { paren: true }) + op('=') + fn(e2[2], 'bare'),
         lbl('かっこをはずして') + eqH(L, R)];
       const { steps } = linSteps(L, R);
-      st.push(...steps, lbl(`x ＝ ${fn(x0, 'bare')} を①に代入して`) + xEq(y0, 'y'));
+      st.push(...steps, substDt('x', 'y', a, b, x0), lbl(`x ＝ ${fn(x0, 'bare')} を①に代入して`) + xEq(y0, 'y'));
       return { ins, q: H.sys(d1, lin2(e2)), a: ans(x0, y0), steps: st };
     }
   } else if (lv === 2) {
@@ -753,16 +780,16 @@ function genFactor(r, lv, o) {
   let k = null, fs, steps = [];
   const hint = (a, b) => lbl(`積が ${fn(a * b, 'bare')}、和が ${fn(a + b, 'bare')} になる2数は ${fn(a, 'bare')} と ${fn(b, 'bare')}`);
   if (lv === 1) {
-    if (t === 0) { const c = r.int(1, 6), m = r.nz(1, 9); k = P.v('x', c); fs = [X.add(m)]; steps.push(lbl(`共通因数 ${fp(k)} でくくる`)); }
-    else if (t === 1) { const a = r.nz(1, 9); let b; do { b = r.nz(1, 9); } while (b === a || b === -a); fs = [X.add(a), X.add(b)]; steps.push(hint(a, b)); }
+    if (t === 0) { const c = r.int(1, 6), m = r.nz(1, 9); k = P.v('x', c); fs = [X.add(m)]; steps.push(commonDt(k, fs[0]), lbl(`共通因数 ${fp(k)} でくくる`)); }
+    else if (t === 1) { const a = r.nz(1, 9); let b; do { b = r.nz(1, 9); } while (b === a || b === -a); fs = [X.add(a), X.add(b)]; steps.push(pairDt(a, b), hint(a, b)); }
     else if (t === 2) { const a = r.nz(1, 9); fs = [X.add(a), X.add(a)]; steps.push(lbl('a²＋2ab＋b²＝(a＋b)² を使って') + H.v('x') + H.sup(2) + op(a < 0 ? MINUS : '+') + '2' + op('×') + Math.abs(a) + op('×') + H.v('x') + op('+') + Math.abs(a) + H.sup(2)); }
     else { const a = r.int(1, 9); fs = [X.add(a), X.sub(a)]; steps.push(lbl('a²−b²＝(a＋b)(a−b) を使って') + H.v('x') + H.sup(2) + op(MINUS) + a + H.sup(2)); }
   } else if (lv === 2) {
     if (t === 0) {
       k = P.c(r.int(2, 4)); const a = r.nz(1, 6); let b; do { b = r.nz(1, 6); } while (b === -a);
       fs = [X.add(a), X.add(b)];
-      steps.push(lbl(`共通因数 ${fp(k)} でくくって`) + fp(k) + fp(X.add(a).mul(X.add(b)), { paren: true }), hint(a, b));
-    } else if (t === 1) { const a = r.nz(1, 6); let b; do { b = r.nz(1, 6); } while (b === a || b === -a); fs = [X.add(Y.scale(a)), X.add(Y.scale(b))]; steps.push(hint(a, b)); }
+      steps.push(lbl(`共通因数 ${fp(k)} でくくって`) + fp(k) + fp(X.add(a).mul(X.add(b)), { paren: true }), pairDt(a, b), hint(a, b));
+    } else if (t === 1) { const a = r.nz(1, 6); let b; do { b = r.nz(1, 6); } while (b === a || b === -a); fs = [X.add(Y.scale(a)), X.add(Y.scale(b))]; steps.push(pairDt(a, b), hint(a, b)); }
     else if (t === 2) {
       const p = r.int(1, 5), qq = r.int(1, 5); if ((p === 1 && qq === 1) || gcd(p, qq) !== 1) retry();
       fs = [X.scale(p).add(Y.scale(qq)), X.scale(p).sub(Y.scale(qq))];
@@ -783,9 +810,9 @@ function genFactor(r, lv, o) {
         lbl(`${fp(M)} を M とおくと`) + fp(Mt.pow(2).add(Mt.scale(s)).add(c)) + op('=') + '(M' + op(a < 0 ? MINUS : '+') + Math.abs(a) + ')(M' + op(b < 0 ? MINUS : '+') + Math.abs(b) + ')',
         lbl('M をもとにもどして') + '(' + fp(M) + op(a < 0 ? MINUS : '+') + Math.abs(a) + ')(' + fp(M) + op(b < 0 ? MINUS : '+') + Math.abs(b) + ')'] };
     }
-    if (t === 1) { k = P.v('x', r.int(1, 3)); const a = r.int(1, 5); fs = [X.add(a), X.sub(a)]; steps.push(lbl(`共通因数 ${fp(k)} でくくって`) + fp(k) + fp(P.v('x', 1, 2).sub(a * a), { paren: true })); }
-    else if (t === 2) { const a = r.nz(1, 6), b = r.nz(1, 6); fs = [X.add(a), Y.add(b)]; steps.push(lbl('2つずつ組にして') + H.v('x') + fp(Y.add(b), { paren: true }) + op(a < 0 ? MINUS : '+') + Math.abs(a) + fp(Y.add(b), { paren: true })); }
-    else { k = P.c(r.int(2, 4)); const a = r.nz(1, 5); fs = [X.add(Y.scale(a)), X.add(Y.scale(a))]; steps.push(lbl(`共通因数 ${fp(k)} でくくって`) + fp(k) + fp(X.add(Y.scale(a)).pow(2), { paren: true })); }
+    if (t === 1) { k = P.v('x', r.int(1, 3)); const a = r.int(1, 5); fs = [X.add(a), X.sub(a)]; steps.push(lbl(`共通因数 ${fp(k)} でくくって`) + fp(k) + fp(P.v('x', 1, 2).sub(a * a), { paren: true }), dt('かっこの中は a²−b² の形なので、さらに因数分解できる', fp(k) + '(' + H.v('x') + H.sup(2) + op(MINUS) + a + H.sup(2) + ')')); }
+    else if (t === 2) { const a = r.nz(1, 6), b = r.nz(1, 6); fs = [X.add(a), Y.add(b)]; steps.push(dt('x をふくむ項と、ふくまない項に分ける', '(' + seqH([X.mul(Y), X.scale(b)]) + ')' + op('+') + '(' + seqH([Y.scale(a), P.c(a * b)]) + ')'), lbl('2つずつ組にして') + H.v('x') + fp(Y.add(b), { paren: true }) + op(a < 0 ? MINUS : '+') + Math.abs(a) + fp(Y.add(b), { paren: true })); }
+    else { k = P.c(r.int(2, 4)); const a = r.nz(1, 5); fs = [X.add(Y.scale(a)), X.add(Y.scale(a))]; steps.push(lbl(`共通因数 ${fp(k)} でくくって`) + fp(k) + fp(X.add(Y.scale(a)).pow(2), { paren: true }), dt('かっこの中は a²＋2ab＋b² の形なので、さらに因数分解できる', fp(k) + '(' + H.v('x') + H.sup(2) + op(a < 0 ? MINUS : '+') + '2' + op('×') + H.v('x') + op('×') + fp(Y.scale(Math.abs(a))) + op('+') + fp(Y.scale(Math.abs(a)), { paren: Math.abs(a) !== 1 }) + H.sup(2) + ')')); }
   }
   let ex = k ? k : P.c(1);
   for (const f of fs) ex = ex.mul(f);
@@ -863,8 +890,10 @@ function quadFinish(S, pre, opt = {}) {
   if (sD * sD === D) {
     const r1 = new Q(-B - sD, 2 * A), r2 = new Q(-B + sD, 2 * A);
     if (!opt.noSteps) {
-      if (A === 1) pre.push(lbl('左辺を因数分解して') + factH(null, [X.sub(r1), X.sub(r2)]) + op('=') + '0');
-      else pre.push(lbl('解の公式より') + H.v('x') + op('=') + H.frac(fn(-B, 'bare') + op('±') + H.sqrt(D), 2 * A));
+      if (A === 1) {
+        if (B && C && !r1.eq(r2)) pre.push(pairDt(-r1.n, -r2.n));
+        pre.push(lbl('左辺を因数分解して') + factH(null, [X.sub(r1), X.sub(r2)]) + op('=') + '0', zeroDt(X.sub(r1), X.sub(r2)));
+      } else pre.push(formulaDt(A, B, C), lbl('解の公式より') + H.v('x') + op('=') + H.frac(fn(-B, 'bare') + op('±') + H.sqrt(D), 2 * A));
     }
     if (r1.eq(r2)) a = xEq(r1);
     else if (r1.eq(r2.neg())) a = H.v('x') + op('=') + '±' + fn(r2.abs(), 'bare');
@@ -875,7 +904,7 @@ function quadFinish(S, pre, opt = {}) {
     const g2 = gcd(gcd(p, qq), den); p /= g2; qq /= g2; den /= g2;
     const rad = (qq === 1 ? '' : qq) + H.sqrt(t);
     const num = p === 0 ? '±' + rad : fn(p, 'bare') + op('±') + rad;
-    if (!opt.noSteps) pre.push(lbl('解の公式より') + H.v('x') + op('=') + H.frac(fn(-B, 'bare') + op('±') + H.sqrt(D), 2 * A));
+    if (!opt.noSteps) pre.push(formulaDt(A, B, C), lbl('解の公式より') + H.v('x') + op('=') + H.frac(fn(-B, 'bare') + op('±') + H.sqrt(D), 2 * A));
     a = H.v('x') + op('=') + (den === 1 ? num : H.frac(num, den));
   }
   return { a, steps: pre };
@@ -900,7 +929,10 @@ function genQuad(r, lv, o) {
       const a = r.nz(1, 6), n = !o.int && r.chance(0.5) ? r.pick([2, 3, 5, 6, 7]) : r.int(1, 6) ** 2;
       S = X.add(a).pow(2).sub(n); qH = fp(X.add(a), { paren: true }) + H.sup(2) + op('=') + n; noSteps = true;
       pre.push(lbl('平方根を考えて') + fp(X.add(a)) + op('=') + '±' + H.sqrt(n));
-      if (Number.isInteger(Math.sqrt(n))) pre.push(fp(X.add(a)) + op('=') + '±' + Math.sqrt(n));
+      if (Number.isInteger(Math.sqrt(n))) {
+        const s = Math.sqrt(n);
+        pre.push(fp(X.add(a)) + op('=') + '±' + s, dt('＋と−に分ける', fp(X.add(a)) + op('=') + s + ' または ' + fp(X.add(a)) + op('=') + MINUS + s));
+      } else pre.push(dt(`${fn(a, 'bare')} を右辺に移す（符号が変わる）`, H.v('x') + op('=') + fn(-a, 'bare') + op('±') + H.sqrt(n)));
     } else if (t === 2) { const [p, q] = twoRoots(false); S = fromRoots(p, q); qH = eq0(S); }
     else { const a = r.nz(1, 9); S = X2.sub(X.scale(a)); qH = eq0(S); }
   } else if (lv === 2) {
@@ -1088,11 +1120,11 @@ function genFactorCommon(r) { // 6x²−9 → 3(2x²−3)、3x²y−6xy+9xy² �
   if (r.chance(0.5)) {
     let p, q; do { p = r.int(1, 5); q = r.nz(1, 7); } while (gcd(p, Math.abs(q)) !== 1 || (p === 1 && q < 0 && Number.isInteger(Math.sqrt(-q))) || (Number.isInteger(Math.sqrt(p)) && q < 0 && Number.isInteger(Math.sqrt(-q))));
     const inner = P.v('x', p, 2).add(q), k = P.c(g);
-    return { ins, q: fp(inner.scale(g)), a: factH(k, [inner]), steps: [lbl(`共通因数 ${g} でくくる`)] };
+    return { ins, q: fp(inner.scale(g)), a: factH(k, [inner]), steps: [commonDt(k, inner), lbl(`共通因数 ${g} でくくる`)] };
   }
   let a, b, c; do { a = r.int(1, 5); b = r.nz(1, 5); c = r.nz(1, 5); } while (gcd(gcd(Math.abs(a), Math.abs(b)), Math.abs(c)) !== 1); // かっこの中の先頭は正の数
   const k = new P([{ c: g, v: { x: 1, y: 1 } }]), inner = X.scale(a).add(b).add(Y.scale(c));
-  return { ins, q: fp(k.mul(inner)), a: factH(k, [inner]), steps: [lbl(`共通因数 ${fp(k)} でくくる`)] };
+  return { ins, q: fp(k.mul(inner)), a: factH(k, [inner]), steps: [commonDt(k, inner), lbl(`共通因数 ${fp(k)} でくくる`)] };
 }
 function genSqrtExtra(r, kind) {
   const TT = [2, 3, 5, 6, 7], sq = H.sqrt, cs = (c, n) => (c === 1 ? '' : c) + sq(n), isSq = (n) => Number.isInteger(Math.sqrt(n));
@@ -1146,7 +1178,7 @@ function genQuadExtra(r, kind) {
   if (kind === 'xax') { // x²＝x、x²＝−2x
     const a = r.chance(0.3) ? r.pick([1, -1]) : r.nz(2, 9), S = X2.sub(X.scale(a));
     const qH = fp(X2) + op('=') + fp(X.scale(a));
-    const steps = [lbl('移項して') + eq0(S), lbl('左辺を因数分解して') + H.v('x') + fp(X.sub(a), { paren: true }) + op('=') + '0'];
+    const steps = [lbl('移項して') + eq0(S), lbl('左辺を因数分解して') + H.v('x') + fp(X.sub(a), { paren: true }) + op('=') + '0', zeroDt(X, X.sub(a))];
     const rs = [0, a].sort((p, q) => p - q);
     return { ins, q: qH, a: H.v('x') + op('=') + rs.map(v => fn(v, 'bare')).join('，'), steps };
   }
@@ -1325,7 +1357,7 @@ function genSimulExtra(r, o, kind) {
     const st = [lbl('①を②に代入して') + cH + fp(Xy, { paren: true }) + op(d < 0 ? MINUS : '+') + fp(P.v('y', Math.abs(d))) + op('=') + fn(e2[2], 'bare'),
       lbl('かっこをはずして') + eqH(L, R)];
     const { steps } = linSteps(L, R, 'y');
-    st.push(...steps, lbl(`y ＝ ${fn(y0, 'bare')} を①に代入して`) + xEq(x0));
+    st.push(...steps, substDt('y', 'x', a, b, y0), lbl(`y ＝ ${fn(y0, 'bare')} を①に代入して`) + xEq(x0));
     return { ins, q: H.sys(d1, lin2(e2)), a: ans(x0, y0), steps: st };
   }
   // (x−2)/4＝(y＋1)/3、(2x−3)/4＋(y＋9)/8＝1
@@ -1393,12 +1425,12 @@ function genFactorExtra(r, kind) {
   }
   // 2ax²＋4ax＋2a → 2a(x＋1)²
   const k = new P([{ c: r.int(1, 3), v: { a: 1 } }]), kind2 = r.int(0, 2), m = r.nz(1, 6);
-  let fs, hint;
+  let fs, hint, pd = [];
   if (kind2 === 0) { fs = [X.add(m), X.add(m)]; hint = lbl('a²＋2ab＋b²＝(a＋b)² を使って'); }
-  else if (kind2 === 1) { let n; do { n = r.nz(1, 6); } while (n === m || n === -m); fs = [X.add(m), X.add(n)]; hint = lbl(`積が ${fn(m * n, 'bare')}、和が ${fn(m + n, 'bare')} になる2数は ${fn(m, 'bare')} と ${fn(n, 'bare')}`); }
+  else if (kind2 === 1) { let n; do { n = r.nz(1, 6); } while (n === m || n === -m); fs = [X.add(m), X.add(n)]; pd = [pairDt(m, n)]; hint = lbl(`積が ${fn(m * n, 'bare')}、和が ${fn(m + n, 'bare')} になる2数は ${fn(m, 'bare')} と ${fn(n, 'bare')}`); }
   else { fs = [X.add(Math.abs(m)), X.sub(Math.abs(m))]; hint = lbl('a²−b²＝(a＋b)(a−b) を使って'); }
   const inner = fs[0].mul(fs[1]);
-  return { ins, q: fp(k.mul(inner)), a: factH(k, fs), steps: [lbl(`共通因数 ${fp(k)} でくくって`) + fp(k) + fp(inner, { paren: true }), hint] };
+  return { ins, q: fp(k.mul(inner)), a: factH(k, fs), steps: [lbl(`共通因数 ${fp(k)} でくくって`) + fp(k) + fp(inner, { paren: true }), ...pd, hint] };
 }
 function genSqrtExtra2(r, kind) {
   const sq = H.sqrt, cs = (c, n) => (c === 1 ? '' : c) + sq(n);
@@ -1462,10 +1494,10 @@ function genQuadExtra2(r, o, kind) {
     const f = r.pick([new Q(1, 2), new Q(1, 3), new Q(1, 4), new Q(2, 3), new Q(1, 5), new Q(3, 2)]).mul(r.pick([1, -1]));
     if (r.chance(0.5)) {
       const F = X.add(f), S = F.pow(2);
-      return { ins, q: eq0(S), a: xEq(f.neg()), steps: [lbl('左辺を因数分解して') + fp(F, { paren: true }) + H.sup(2) + op('=') + '0'] };
+      return { ins, q: eq0(S), a: xEq(f.neg()), steps: [lbl('左辺を因数分解して') + fp(F, { paren: true }) + H.sup(2) + op('=') + '0', zeroDt(F, F)] };
     }
     const S = X2.sub(X.scale(f)), rs = [new Q(0), f].sort((a, b) => a.sub(b).n);
-    return { ins, q: eq0(S), a: H.v('x') + op('=') + rs.map(v => fn(v, 'bare')).join('，'), steps: [lbl('左辺を因数分解して') + H.v('x') + fp(X.sub(f), { paren: true }) + op('=') + '0'] };
+    return { ins, q: eq0(S), a: H.v('x') + op('=') + rs.map(v => fn(v, 'bare')).join('，'), steps: [lbl('左辺を因数分解して') + H.v('x') + fp(X.sub(f), { paren: true }) + op('=') + '0', zeroDt(X, X.sub(f))] };
   }
   // (x＋4)(x＋5)＝3x＋12、(x＋1)²＝2x＋5
   let S;

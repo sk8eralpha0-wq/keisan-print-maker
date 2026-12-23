@@ -439,7 +439,7 @@ function genFormulaDrill(r, lv, o) {
   const steps = [];
   if (k !== 1) steps.push(lbl(`共通因数 ${kH} でくくって`) + kH + lt(A.mul(B)));
   const lx = fp(L, { paren: p !== 1 }), ly = (v) => fp(T(v), { paren: c.two && v !== 1 });
-  if (fm === 0) { if (p === 1) steps.push(lbl(`積が ${fn(a * b, 'bare')}、和が ${fn(a + b, 'bare')} になる2数は ${fn(a, 'bare')} と ${fn(b, 'bare')}`)); }
+  if (fm === 0) { if (p === 1) steps.push(pairDt(a, b), lbl(`積が ${fn(a * b, 'bare')}、和が ${fn(a + b, 'bare')} になる2数は ${fn(a, 'bare')} と ${fn(b, 'bare')}`)); }
   else if (fm === 3) steps.push(lbl('a²−b²＝(a＋b)(a−b) を使って') + lx + H.sup(2) + op(MINUS) + ly(a) + H.sup(2));
   else steps.push(lbl(fm === 1 ? 'a²＋2ab＋b²＝(a＋b)² を使って' : 'a²−2ab＋b²＝(a−b)² を使って') + lx + H.sup(2) + op(fm === 1 ? '+' : MINUS) + '2' + op('×') + fp(L) + op('×') + fp(T(a)) + op('+') + ly(a) + H.sup(2));
   return { ins: '因数分解しなさい。', q: fp(ex), a: factH(k === 1 ? null : P.c(k), [A, B]), steps, form: 'fact' };
