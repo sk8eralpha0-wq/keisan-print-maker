@@ -11,7 +11,7 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
-const FILES = ['math', 'expr', 'units', 'drills', 'elem', 'elem2', 'graph', 'wordfig', 'word', 'geomfig', 'geom', 'proof', 'basic', 'grade', 'code', 'presets', 'steps'];
+const FILES = ['math', 'expr', 'units', 'drills', 'elem', 'elem2', 'graph', 'wordfig', 'word', 'geomfig', 'geom', 'proof', 'basic', 'data', 'grade', 'code', 'presets', 'steps'];
 const args = process.argv.slice(2);
 const FULL = args.includes('--full');
 const UPDATE = args.includes('--update');
@@ -144,6 +144,9 @@ const CASES = [
   ['3×a×b', '3×a×b', 'sym', 'ok'], ['3×a×b', '3ab', 'sym', 'close'], ['b×b', 'b²', 'sym', 'close'], ['a÷5', 'a÷5', 'sym', 'ok'],
   ['500−3a', '(500-3a)円', 'u-lit', 'ok'], ['500−3a', '500-3a円', 'u-lit', 'ok'], ['(x)/(4)', '時速x/4km', 'u-lit', 'ok'], ['6a', '6a km', 'u-lit', 'ok'], ['−3', '-3℃', 'u-num', 'ok'], ['3', '+3kg', 'u-num', 'ok'], ['−3', '+3℃', 'u-num', 'ng'], ['ab', 'ab cm²', 'u-lit', 'ok'],
   ['3x+5≧20', '3x+5≧20', 'rel', 'ok'], ['3x+5≧20', '20≦3x+5', 'rel', 'ok'], ['3x+5≧20', '3x+5>=20', 'rel', 'ok'], ['3x+5≧20', '3x+5>20', 'rel', 'close'], ['3x+5≧20', '3x+5≦20', 'rel', 'close'], ['3x+5≧20', '3x≧15', 'rel', 'ok'], ['3x+5≧20', '5x+3≧20', 'rel', 'ng'], ['3a+5=b', 'b=3a+5', 'rel', 'ok'], ['3a+5=b', 'b-3a=5', 'rel', 'ok'], ['3a+5=b', '3a+5', 'rel', 'ng'], ['3a+5=b', '3b+5=a', 'rel', 'ng'],
+  ['ア，ウ', 'ア、ウ', 'sel', 'ok'], ['ア，ウ', 'ウア', 'sel', 'ok'], ['ア，ウ', 'ア', 'sel', 'ng'], ['ア，ウ', 'ア、イ、ウ', 'sel', 'ng'], ['イ', 'イ', 'sel', 'ok'], ['イ', '', 'sel', 'ng'],
+  ['25以上30未満', '25以上30未満', 'cls', 'ok'], ['25以上30未満', '25kg以上 30kg未満', 'cls', 'ok'], ['25以上30未満', '25〜30', 'cls', 'ok'], ['25以上30未満', '30以上35未満', 'cls', 'ng'],
+  ['530', 'およそ530個', 'u-num', 'ok'], ['530', '約530', 'u-num', 'ok'], ['12', '12通り', 'u-num', 'ok'], ['59.8', '59.8g', 'u-num', 'ok'], ['2275', '2275匹', 'u-num', 'ok'], ['2275', '2257', 'u-num', 'ng'],
   ['イ，エ', 'イ、エ', 'kana', 'ok'], ['イ，エ', 'エイ', 'kana', 'ok'], ['イ，エ', 'イ', 'kana', 'ng'], ['イ，エ', 'ア、イ、エ', 'kana', 'ng'],
   ['3次式', '3', 'degree', 'ok'], ['3次式', '3次式', 'degree', 'ok'], ['3次式', '2', 'degree', 'ng'],
 ];
@@ -336,6 +339,81 @@ section('基礎3単元の検算');
       else if (T[`${id}${lv}-${t}`]) check(T[`${id}${lv}-${t}`](q, a), tag);
     }
     check(seen.size >= (id === '3G' && ((lv === 1 && t === 0) || (lv === 3 && t === 1)) ? 15 : 20), `${id} LV${lv} ${name}：ちがう問題が ${seen.size}通りしかありません`);
+  });
+}
+
+/* ---------- 3b-1b. データの活用・確率・箱ひげ図・標本調査：問題の文と図から、別のやり方で答えを出し直す ---------- */
+section('データと確率の検算');
+{
+  const near = (a, b) => Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(a)), add = (l) => l.reduce((a, b) => a + b, 0);
+  const plain = (h) => h.replace(/<svg.*?<\/svg>/g, '').replace(/<sup.*?<\/sup>/g, '').replace(/<[^>]+>/g, '').replace(/−/g, '-');
+  const N1 = (s) => (s.match(/-?\d+(\.\d+)?/g) || []).map(Number), dl = (h) => N1(plain((h.match(/<span class="dl">(.*?)<\/span>/) || ['', ''])[1]));
+  const ans = (a) => { const m = a.match(/^\((\d+)\)\/\((\d+)\)$/); return m ? m[1] / m[2] : +a; };
+  const med = (l) => { const s = [...l].sort((a, b) => a - b); while (s.length > 2) { s.pop(); s.shift(); } return add(s) / s.length; };
+  const fq = (l) => { const s = [...l].sort((a, b) => a - b), n = s.length, k = Math.floor(n / 2); return [med(s.slice(0, k)), med(s), med(s.slice(-k))]; };
+  // 表を読む：[階級の始まり, 終わり, 度数]
+  const tab = (h) => { const c = [...h.matchAll(/<b>(\d+)〜(?:<wbr>)?(\d+)<\/b>/g)], f = [...h.matchAll(/<i>(\d+)<\/i>/g)].map(m => +m[1]); check(f.length === 6 && c.length === 5 && f[5] === add(f.slice(0, 5)), '度数分布表の合計が合いません'); return c.map((m, i) => [+m[1], +m[2], f[i]]); };
+  const bars = (h) => { const g = [...h.matchAll(/class="hg[^"]*" d="M[\d.]+ ([\d.]+)H/g)].map(m => +m[1]), u = (g[0] - g[g.length - 1]) / (g.length - 1), x = [...h.matchAll(/y="([\d.]+)" text-anchor="middle">(\d+)</g)].map(m => +m[2]); return [...h.matchAll(/class="hb"[^>]*height="([\d.]+)"/g)].map((m, i) => { const f = +m[1] / u; check(Math.abs(f - Math.round(f)) < 0.02, 'ヒストグラムの高さが目もりに合いません'); return [x[i], x[i + 1], Math.round(f)]; }); };
+  // 箱ひげ図を読む：下の数字の位置から目もりを出す
+  const boxes = (h) => { const s = (h.match(/<svg.*?<\/svg>/) || [''])[0], ax = [...s.matchAll(/class="nt" x="([\d.]+)"[^>]*>(\d+)</g)].map(m => [+m[1], +m[2]]), [p, q] = [ax[0], ax[ax.length - 1]], v = (x) => { const y = p[1] + (x - p[0]) * (q[1] - p[1]) / (q[0] - p[0]); check(Math.abs(y - Math.round(y)) < 0.05, '箱ひげ図の位置が目もりに合いません'); return Math.round(y); };
+    return [...s.matchAll(/d="M([\d.]+) [\d.]+V[\d.]+M[\d.]+ [\d.]+H([\d.]+)M([\d.]+) [\d.]+H([\d.]+)M.*?<rect[^>]*x="([\d.]+)"[^>]*width="([\d.]+)".*?d="M([\d.]+) /g)].map(m => { check(near(+m[2], +m[5]) && Math.abs(+m[5] + +m[6] - m[3]) < 0.02, '箱とひげがつながっていません'); return [m[1], m[2], m[7], m[3], m[4]].map(x => v(+x)); }); };
+  const cond = (w) => { let m; if (/^偶数/.test(w)) return x => x % 2 === 0; if (/^奇数/.test(w)) return x => x % 2 === 1; if (/^素数/.test(w)) return x => { let c = 0; for (let i = 1; i <= x; i++) if (x % i === 0) c++; return c === 2; };
+    if ((m = w.match(/^(\d+)の倍数/))) return x => x % m[1] === 0; if ((m = w.match(/^(\d+)の約数/))) return x => m[1] % x === 0; if ((m = w.match(/^(\d+)以上/))) return x => x >= m[1]; if ((m = w.match(/^(\d+)以下/))) return x => x <= m[1]; if ((m = w.match(/^(\d+) *$/))) return x => x == m[1]; throw new Error('読めない条件：' + w); };
+  const seqs = (l, n) => (n ? l.flatMap(x => seqs(l, n - 1).map(y => [x, ...y])) : [[]]), draw = (l) => l.flatMap((x, i) => l.map((y, j) => [x, y, i, j])).filter(x => x[2] !== x[3]).map(x => x.slice(0, 2));
+  const rate = (l, f) => l.filter(f).length / l.length, rep = (x, n) => Array(n).fill(x);
+  const BEAT = { グー: 'チョキ', チョキ: 'パー', パー: 'グー' };
+  const PR = { // 確率：文を読んで、順番も区別した全部の場合を数え直す
+    '1-0': (q) => rate([1, 2, 3, 4, 5, 6], cond(q.match(/とき、(.+?)の目/)[1])),
+    '1-1': (q) => { const n = N1(q); if (/くじ/.test(q)) return n[1] / n[0]; const m = q.match(/(.)玉\d+個、(.)玉\d+個.*、(.)玉が出る/); return n[m[3] === m[1] ? 0 : 1] / (n[0] + n[1]); },
+    '1-2': (q) => { const n = N1(q)[1], c = cond(q.match(/とき、(.+?)を引く/)[1]); return rate([...Array(n)].map((_, i) => i + 1), c); },
+    '1-3': (q) => { const n = N1(q)[1], c = cond(q.match(/とき、(.+?)を引かない/)[1]); return rate([...Array(n)].map((_, i) => i + 1), x => !c(x)); },
+    '2-1': (q) => { const n = N1(q)[0], w = q.match(/とき、(.*)確率/)[1], c = (x, s) => x.filter(y => y === s).length, L = seqs(['表', '裏'], n); let m;
+      if ((m = w.match(/枚とも(.)になる/))) return rate(L, x => c(x, m[1]) === n); if ((m = w.match(/少なくとも1枚は(.)/))) return rate(L, x => c(x, m[1]) >= 1); if ((m = w.match(/^(.)が (\d)枚以上/))) return rate(L, x => c(x, m[1]) >= m[2]); m = w.match(/^(.)が (\d)枚、(.)が (\d)枚/); return rate(L, x => c(x, m[1]) == m[2] && c(x, m[3]) == m[4]); },
+    '2-2': (q) => { const c = cond(q.match(/和が ?(.+?)(になる)/)[1].replace(/^(\d+) $/, '$1') + ' ') ; return rate(seqs([1, 2, 3, 4, 5, 6], 2), x => c(x[0] + x[1])); },
+    '2-3': (q) => { const w = q.match(/とき、(.*)確率/)[1]; let m, f; if (/同じ/.test(w)) f = (a, b) => a === b; else if ((m = w.match(/差が (\d)/))) f = (a, b) => a - b == m[1] || b - a == m[1]; else if ((m = w.match(/積が (\d+) ?の倍数/))) f = (a, b) => (a * b) % m[1] === 0; else if ((m = w.match(/積が (\d+) に/))) f = (a, b) => a * b == m[1]; else if (/より大きく/.test(w)) f = (a, b) => a > b; else if (/両方とも奇数/.test(w)) f = (a, b) => a % 2 && b % 2; else { m = w.match(/目が (\d)、.*偶数/); f = (a, b) => a == m[1] && b % 2 === 0; } return rate(seqs([1, 2, 3, 4, 5, 6], 2), x => f(...x)); },
+    '2-4': (q) => { const m = q.match(/^(.)玉(\d)個、(.)玉(\d)個.*とき、(.*)確率/), L = draw([...rep(m[1], +m[2]), ...rep(m[3], +m[4])]), k = m[5].match(/2個とも(.)玉/); return rate(L, x => (k ? x[0] === k[1] && x[1] === k[1] : x[0] !== x[1])); },
+    '3-0': (q) => { const l = N1(q.match(/^(.*?) の数/)[1]), w = q.match(/整数が ?(.+?)になる/)[1]; return rate(draw(l), x => cond(w)(+`${x[0]}${x[1]}`)); },
+    '3-1': (q) => { const n = N1(q), L = draw([...rep(1, n[1]), ...rep(0, n[0] - n[1])]), w = q.match(/引きます。([^。]*)確率/)[1]; return rate(L, w === '2人とも当たる' ? x => x[0] + x[1] === 2 : w === '2人ともはずれる' ? x => x[0] + x[1] === 0 : w === 'B が当たる' ? x => x[1] === 1 : x => x[0] === 1 && x[1] === 0); },
+    '3-2': (q) => { const [, a, b] = q.match(/1年生の (.+?) と、2年生の (.+?) の合/), A = a.split('、'), B = b.split('、'), w = q.match(/選びます。(.*)確率/)[1], one = w.match(/^([A-F]) が/), y = (x) => x.filter(z => A.includes(z)).length; return rate(draw([...A, ...B]), one ? x => x.includes(one[1]) : /1人ずつ/.test(w) ? x => y(x) === 1 : /2人とも1年生/.test(w) ? x => y(x) === 2 : x => y(x) < 2); },
+    '3-3': (q) => { let m; if ((m = q.match(/一方は ?(.+?)の?目/))) { const e = m[1].trim(); return rate(seqs([1, 2, 3, 4, 5, 6], 2), x => x.some(y => (/^\d/.test(e) ? y === +e[0] : cond(e)(y)))); } m = q.match(/^(.)玉(\d)個、(.)玉(\d)個.*少なくとも1個は(.)玉/); return rate(draw([...rep(m[1], +m[2]), ...rep(m[3], +m[4])]), x => x.includes(m[5])); },
+    '3-4': (q) => { const n = /3人/.test(q.slice(0, 12)) ? 3 : 2, w = q.match(/とき、(.*)確率/)[1], L = seqs(['グー', 'チョキ', 'パー'], n), won = (x) => { if (new Set(x).size !== 2) return ''; return x.map((h, i) => (x.some(o => BEAT[h] === o) ? 'ABC'[i] : '')).join(''); };
+      return rate(L, w === 'A が勝つ' || w === 'B が負ける' ? x => won(x) === 'A' : w === 'B が勝つ' ? x => won(x) === 'B' : /^[ABC] だけが勝つ$/.test(w) ? x => won(x) === w[0] : w === 'あいこになる' ? x => won(x) === '' : /^A が(.*)で勝つ$/.test(w) ? x => won(x) === 'A' && x[0] === w.match(/^A が(.*)で勝つ$/)[1] : w === '勝負が決まる' ? x => won(x) !== '' : w === '2人が勝つ' ? x => won(x).length === 2 : w === '1人だけが勝つ' ? x => won(x).length === 1 : w === '3人とも同じ手を出す' ? x => new Set(x).size === 1 : x => won(x) === 'AB'); },
+  };
+  const CH = { // そのほか：答えの数を返す（数でないときは true / false）
+    '1H1-0': (q, h) => add(dl(h)) / dl(h).length, '1H1-1': (q, h) => med(dl(h)),
+    '1H1-2': (q, h, a) => { const l = dl(h), c = (x) => l.filter(y => y === x).length; return /範囲/.test(q) ? Math.max(...l) - Math.min(...l) : l.every(x => x === +a || c(x) < c(+a)) && c(+a) > 1; },
+    '1H1-3': (q, h) => { const t = tab(h), s = q.replace(/（.*?）/, ''); let m; if (/階級の幅/.test(s)) return t[0][1] - t[0][0]; if ((m = s.match(/記録が (\d+)/))) return t.find(x => x[0] <= m[1] && m[1] < x[1])[2]; m = s.match(/(\d+)\D{1,2}?(以上|未満)の人/); return add(t.filter(x => (m[2] === '以上' ? x[0] >= m[1] : x[1] <= m[1])).map(x => x[2])); },
+    '1H2-0': (q, h) => { const t = bars(h), m = q.match(/(\d+)\D{1,2}以上( (\d+))?/); return add(t.filter(x => !m || (x[0] >= m[1] && (!m[3] || x[1] <= m[3]))).map(x => x[2])); },
+    '1H2-1': (q, h) => { const t = tab(h), m = q.match(/）(\d+)\D+以上/); return t.find(x => x[0] == m[1])[2] / add(t.map(x => x[2])); },
+    '1H2-2': (q, h) => { const t = tab(h), m = q.match(/）\d+\D+以上 (\d+)/), c = add(t.filter(x => x[1] <= m[1]).map(x => x[2])); return /相対/.test(q) ? c / add(t.map(x => x[2])) : c; },
+    '1H2-3': (q, h) => { const t = tab(h).sort((x, y) => y[2] - x[2]); return t[0][2] > t[1][2] && (t[0][0] + t[0][1]) / 2; },
+    '1H3-0': (q, h) => { const t = tab(h); return add(t.map(x => (x[0] + x[1]) * x[2])) / 2 / add(t.map(x => x[2])); },
+    '1H3-1': (q, h, a) => { const l = tab(h).flatMap(x => rep(x[0], x[2])), n = l.length, [lo, hi] = N1(a); return l[Math.floor((n - 1) / 2)] === lo && l[Math.floor(n / 2)] === lo && tab(h).some(x => x[0] === lo && x[1] === hi); },
+    '1H3-2': (q) => { const [x, y] = N1(q); return /合計が/.test(q) ? x * y : x / y; }, '1H3-3': (q) => { const [x, y] = N1(q); return /およそいくら/.test(q) ? y / x : x * y; },
+    '2F2-0': (q) => { let m; const P = (q.match(/^([A-E、]+) の/) || ['', ''])[1].split('、'); if (/委員長/.test(q)) return draw(P).length; if (/当番/.test(q)) return draw(P).length / 2; if (/1列/.test(q)) return seqs(P, P.length).filter(x => new Set(x).size === P.length).length; if (/けたの整数/.test(q)) { const n = +q.match(/(\d+)枚のカード/)[1]; return draw([...Array(n).keys()]).length; } m = N1(q); return m[0] * m[1]; },
+    '2G1-0': (q, h, a) => fq(dl(h)).join() === N1(a).join(), '2G2-0': (q, h, a) => fq(dl(h)).join() === N1(a).join(),
+    '2G1-1': (q, h) => boxes(h)[0][['最小値', '第1四分位数', '中央値', '第3四分位数', '最大値'].findIndex(x => q.includes(x))],
+    '2G2-1': (q, h) => { const b = boxes(h)[0]; return /四分位範囲/.test(q) ? b[3] - b[1] : b[4] - b[0]; },
+    '2G2-2': (q, h, a, p) => { const l = dl(h), w = [Math.min(...l), ...fq(l), Math.max(...l)].join(); return /class="gans"/.test(h) && boxes(h)[0].join() === w && a === w && boxes(p.a)[0].join() === w; },
+    '2G2-3': (q, h, a) => { const b = boxes(h), w = q.match(/うち、(.+?)がいちばん/)[1], f = { 範囲: x => x[4] - x[0], 四分位範囲: x => x[3] - x[1], 中央値: x => x[2], 最大値: x => x[4], 第1四分位数: x => x[1] }[w], v = b.map(f), i = 'アイウ'.indexOf(a); return b.length === 3 && v.every((x, j) => j === i || x < v[i]); },
+    '2G3-0': (q, h, a) => { const b = boxes(h)[0], it = [...h.matchAll(/<span>([ア-ウ])　(.*?)<\/span>/g)], ok = (s) => { const v = N1(s)[N1(s).length - 1], n = N1(s)[0]; if (/平均値/.test(s)) return false; if (/四分位範囲/.test(s)) return v === b[3] - b[1]; if (/範囲/.test(s)) return v === b[4] - b[0]; if (/中央値/.test(s)) return v === b[2]; if (/最高点/.test(s)) return v === b[4]; return n <= b[2] && /半分以上/.test(s); }; return it.length === 3 && it.filter(x => ok(x[2])).map(x => x[1]).join('，') === a; },
+    '2G3-1': (q, h) => { const b = boxes(h)[0], n = N1(q), k = b.indexOf(n[1]); return n[0] * { 1: 3, 2: 2, 3: 1 }[k] / 4; },
+    '2G3-2': (q, h, a) => { const l = plain(h.match(/<span class="dl">(.*)<\/span>/)[1]).split('，').map(x => (/x/.test(x) ? +a : +x)), m = +q.match(/中央値が ([\d.]+)/)[1]; return l.every((x, i) => !i || l[i - 1] < x) && med(l) === m; },
+    '3H1-0': (q, h, a) => { const it = [...h.matchAll(/<span>([ア-エ])　(.*?)<\/span>/g)], s = /^標本/.test(q); return it.length === 4 && it.filter(x => /視聴率|寿命|品質|世論|水質|花火|魚/.test(x[2]) === s).map(x => x[1]).join('，') === a; },
+    '3H1-1': (q) => N1(q)[/標本の大きさ/.test(q) ? 1 : 0], '3H1-2': (q) => { const n = N1(q); return n[1] / n[0]; },
+    '3H2-0': (q) => { const [N, n, k] = N1(q); return N * k / n; }, '3H2-1': (q) => { const [N, n, k] = N1(q); return N * k / n; }, '3H2-2': (q, h) => add(dl(h)) / dl(h).length,
+    '3H3-0': (q) => { const [a, n, k] = N1(q); return a * n / k; }, '3H3-1': (q) => { const [b, n, k] = N1(q); return b * n / k - b; }, '3H3-2': (q, h) => N1(q)[0] * add(dl(h)) / dl(h).length,
+  };
+  for (const id of ['1H', '2F', '2G', '3H']) for (const lv of [1, 2, 3]) UNIT_BY_ID[id].types[lv].forEach((name, t) => {
+    const seen = new Set();
+    for (let s = 0; s < 150; s++) {
+      const p = makeProblem(id, lv, t, null, [s, 91], { int: true }, null), q = plain(p.q), key = `${id}${lv}-${t}`, tag = `${id} LV${lv} ${name}：${q} ⇒ ${p.at}`;
+      seen.add(p.q);
+      if (key === '2F1-3' && /ある|袋|あした/.test(q) && !/カード/.test(q)) { const f = [...p.q.matchAll(/>(\d+)</g)].map(m => +m[1]); check(f.length === 2 && near(1 - Math.min(...f) / Math.max(...f), ans(p.at)), tag); continue; }
+      let w; try { w = id === '2F' && PR[`${lv}-${t}`] ? PR[`${lv}-${t}`](q) : CH[key](q, p.q, p.at, p); } catch (e) { w = e.message; }
+      check(w === true || (typeof w === 'number' && near(w, ans(p.at))), `${tag}（検算：${w}）`);
+    }
+    check(seen.size >= 12, `${id} LV${lv} ${name}：ちがう問題が ${seen.size}通りしかありません`);
   });
 }
 

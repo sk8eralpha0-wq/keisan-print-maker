@@ -740,3 +740,30 @@ body.view-e:not(.is-empty) .exp-only { display: inline-flex !important; }
 /* 不等号を手で書きこめる大きさのわく（中の文字は、読み上げと検算のために残す） */
 .bbx { display: inline-block; width: 8mm; height: 7mm; border: .25mm solid #111; border-radius: .6mm; vertical-align: middle; color: transparent; overflow: hidden; margin: 0 1mm; }
 .unit .ex .bbx { width: 1em; height: 1em; } .ew .bbx, .sb-ex .bbx { width: 5mm; height: 4.4mm; }
+
+/* ---------- データの活用・確率・箱ひげ図・標本調査 ---------- */
+.dl { display: block; font-size: 12pt; line-height: 1.5; margin-top: .6mm; }
+.dtb { display: table; border-collapse: collapse; margin-top: 1mm; font-family: var(--sans); font-size: 7.1pt; line-height: 1.35; }
+.dtb > span { display: table-row; } .dtb b, .dtb i { display: table-cell; border: .2mm solid #555; padding: .4mm .55mm; text-align: center; white-space: nowrap; font-weight: 400; font-style: normal; }
+.dtb b { background: #f3f4f6; } .dtb b:has(wbr) { white-space: normal; width: 8.6mm; line-height: 1.2; } .dtb i { font-family: var(--math); font-size: 9.6pt; }
+.dopt { display: block; font-family: var(--sans); font-size: 9pt; line-height: 1.5; margin-top: .4mm; } .dopt > span { display: block; }
+.nline.dhis { max-width: 60mm; margin-top: .6mm; } .nline.dbox5 { margin-top: .6mm; }
+.nline .hg { stroke: #d3d8df; stroke-width: .4; fill: none; } .nline .h2 { stroke: #9aa4b2; stroke-width: .5; }
+.nline .hb { fill: #dfe5ee; stroke: #111; stroke-width: .8; }
+.nline .bx { stroke: #111; stroke-width: 1.1; fill: none; } .nline .bf { fill: #dfe5ee; }
+.nline .gans { display: none; } .gfa.bxa .gans { display: inline; }
+.nline .gans .bx { stroke: var(--red); } .nline .gans .bf { fill: #fdeef1; }
+.gfa.bxa { display: block; width: 62mm; height: auto; } .arow .gfa.bxa { width: 44mm; }
+/* 問題の紙では、答えの箱ひげ図をもとの図に赤で重ねるので、答えの行には出さない */
+.set[data-set="q"] .pans .bxa, .pcard .bxa { display: none; }
+.dwq { display: block; font-size: 9pt; line-height: 1.42; } .dnote { font-size: 7.8pt; white-space: nowrap; }
+.prob .pq:has(.dwq) { line-height: 1.4; } .prob .pq:has(.dwq) + .pans { font-size: 10.5pt; line-height: 1.3; margin-top: .6mm; } .prob .pq:has(.dwq) + .pans .gja { font-size: 8.4pt; }
+.prob .dopt { font-size: 8.8pt; line-height: 1.42; }
+.unit .ex .dtb, .unit .ex .dopt, .unit .ex .dhis { display: none; } .unit .ex .dl { display: inline; font-size: 11.5px; }
+/* ポイントの例は、問題のマスをせまくしないように小さくのせる */
+.sb-ex > span > .nline.dbox5, .sb-ex .nline.dbox5 { width: 48mm; } .sb-ex .gfa.bxa { width: 48mm; }
+.sb-ex .dbox5:has(.gans):not(.bxa *) { display: none; }
+.sb-ex .dopt > span { display: inline-block; margin-right: 4mm; }
+.sb-ex .dl { font-size: 10.5pt; margin-top: 0; }
+/* 図と選ぶことばがある問題は、答えの記号を右下にのせて高さをおさえる */
+.prob .pq:has(.dbox5 + .dopt) + .pans { margin-top: -4.6mm; text-align: right; padding-right: 1mm; }

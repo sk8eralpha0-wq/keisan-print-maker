@@ -207,7 +207,7 @@ function renderQuestions(S) {
     const rowsUsed = Math.ceil(ps.length / cols), rowsAvail = sp.rows - (pi === 0 ? cut / cols : 0);
     // おまかせのときは、問題が少なければ用紙いっぱいまで広げる（最大2倍）
     const rowh = !sp.drill && rowsUsed < rowsAvail ? Math.min(sp.h * rowsAvail / rowsUsed, sp.h * (sp.auto ? 2 : 1.25)) : pi === 0 ? fit : sp.h;
-    const lead = pi === 0 ? box + `<p class="sh-lead">${insLead}${sp.drill ? '答えを（　）に書きましょう。' : problems.some(p => p.draw) ? 'グラフは、通る点をはっきりとって、直線は定規でかきましょう。' : problems.every(p => p.wp) ? 'わからない数を文字で表して、方程式をつくりましょう。' : problems.every(p => p.pf || p.wr) ? (problems.some(p => p.wr) ? '図に、等しい辺や角の印をつけてから書きましょう。' : '□にあてはまる辺・角・ことばを書いて、証明を完成させましょう。') : problems.every(p => p.form === 'pf') ? '図をよく見て答えましょう。' : problems.every(p => p.gr) ? '求め方も書きましょう。' : '途中の式も書きましょう。'}${problems.some(p => !p.gr && /<i>/.test(p.q)) ? '文字を含む分母・除数は0でないものとします。' : ''}</p>` : '';
+    const lead = pi === 0 ? box + `<p class="sh-lead">${insLead}${sp.drill ? '答えを（　）に書きましょう。' : problems.some(p => p.draw) ? 'グラフは、通る点をはっきりとって、直線は定規でかきましょう。' : problems.every(p => p.wp) ? 'わからない数を文字で表して、方程式をつくりましょう。' : problems.every(p => p.pf || p.wr) ? (problems.some(p => p.wr) ? '図に、等しい辺や角の印をつけてから書きましょう。' : '□にあてはまる辺・角・ことばを書いて、証明を完成させましょう。') : problems.every(p => p.form === 'pf') ? '図をよく見て答えましょう。' : problems.every(p => p.gr) ? '求め方も書きましょう。' : '途中の式も書きましょう。'}${problems.some(p => p.u === '2F' && !/通り/.test(p.a)) ? 'どの場合が起こることも、同様に確からしいとします。' : ''}${problems.some(p => !p.gr && /<i>/.test(p.q)) ? '文字を含む分母・除数は0でないものとします。' : ''}</p>` : '';
     return wrapPage(header('q', S) + lead +
       `<div class="grid ${cols === 2 ? 'c2' : ''} ${compact ? 'compact' : ''}${sp.gfig && rowh < 42 ? ' tight' : ''}" style="--cols:${cols};--rowh:${rowh.toFixed(1)}mm">${cells}</div>` +
       footer(S, pi + 1, pages.length));
@@ -549,7 +549,7 @@ function renderPractice() {
         </div>
       </div>
       <ol class="pr-list">${cards}</ol>
-      <div class="keypad" role="toolbar" aria-label="入力補助">${KEYS.filter(([l]) => (/[＜＞]/.test(l) ? problems.some(p => /^(ineq|order|rel)$/.test(p.form)) : /[≦≧]/.test(l) ? problems.some(p => p.form === 'rel') : /[ア-エ]/.test(l) ? problems.some(p => p.form === 'kana') : true)).map(([l, v]) => `<button data-key="${esc(v)}" tabindex="-1">${l}</button>`).join('')}<button data-key="BS" tabindex="-1" aria-label="1文字消す">⌫</button></div>
+      <div class="keypad" role="toolbar" aria-label="入力補助">${KEYS.filter(([l]) => (/[＜＞]/.test(l) ? problems.some(p => /^(ineq|order|rel)$/.test(p.form)) : /[≦≧]/.test(l) ? problems.some(p => p.form === 'rel') : /[ア-エ]/.test(l) ? problems.some(p => /^(kana|sel)$/.test(p.form)) : true)).map(([l, v]) => `<button data-key="${esc(v)}" tabindex="-1">${l}</button>`).join('')}<button data-key="BS" tabindex="-1" aria-label="1文字消す">⌫</button></div>
     </div>`;
 }
 function prevHTML(val) {

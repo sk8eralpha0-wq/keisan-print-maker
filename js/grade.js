@@ -21,7 +21,7 @@ function normInput(s) {
 const noUnit = (s) => s.replace(/(?:cm(?:\^?[23])?|°|度|角形)$/, '');
 
 /** 数量を表す式・符号つきの量の単位をとる（文字式の文字とまぎれないものだけ） */
-const wordUnit = (s) => s.replace(/^(時速|分速|秒速)/, '').replace(/(円|人|個|こ|本|枚|冊|点|時間|分|秒|℃|°C|度|km|kg|cm(?:\^?[23])?|m)$/, '').replace(/^\((.+)\)$/, (m, x) => (/^[^()]*(\([^()]*\)[^()]*)*$/.test(x) ? x : m));
+const wordUnit = (s) => s.replace(/^(時速|分速|秒速|およそ|約)/, '').replace(/(通り|世帯|匹|語|回|円|人|個|こ|本|枚|冊|点|時間|分|秒|℃|°C|度|km|kg|cm(?:\^?[23])?|m|g)$/, '').replace(/^\((.+)\)$/, (m, x) => (/^[^()]*(\([^()]*\)[^()]*)*$/.test(x) ? x : m));
 /** 不等号・等号の書き方をそろえる */
 const normRel = (s) => s.replace(/≤|<=|=</g, '≦').replace(/≥|>=|=>/g, '≧');
 /** 関係を表す式「3x+5≧20」→ [記号, いくつかの値での（左辺−右辺）] */
@@ -358,6 +358,15 @@ function gradeAnswer(expected, input, form, ctx) {
     if ((k > 0 ? b.s : FL[b.s]) === a.s) return { ok: true };
     return { ok: false, close: true, msg: a.s === '=' ? '等しい関係なので ＝ を使いましょう。' : '式は合っています。不等号の向きと、その数をふくむか（以上・以下／より大きい・未満）を確かめましょう。' };
   }
+  if (form === 'sel') {
+    const ks = (x) => [...new Set(x.match(/[ア-オ]/g) || [])].sort().join(), a = ks(exp), b = ks(raw);
+    if (!b) return { ok: false, msg: '「ア、ウ」のように、記号で答えましょう。' };
+    return a === b ? { ok: true } : { ok: false, msg: b.length < a.length ? 'あてはまるものが、まだあります。' : '選んだものを、1つずつ確かめましょう。' };
+  }
+  if (form === 'cls') { // 階級「15以上20未満」
+    const ns = (x) => (x.match(/\d+(\.\d+)?/g) || []).join(), a = ns(exp), b = ns(raw);
+    return a === b ? { ok: true } : { ok: false, msg: '累積度数を使って、まん中の人がどの階級にはいるかを確かめましょう。' };
+  }
   if (form === 'kana') {
     const ks = (x) => [...new Set(x.match(/[ア-エ]/g) || [])].sort().join(), a = ks(exp), b = ks(raw);
     if (!b) return { ok: false, msg: '「ア、ウ」のように、記号で答えましょう。' };
@@ -536,9 +545,10 @@ function previewAnswer(input) {
     const h = normRel(raw).split(/([<>≦≧=])/).map(x => { if (/^[<>≦≧=]$/.test(x)) return op({ '<': '＜', '>': '＞' }[x] || x); if (!x) return ''; try { return astToHTML(parseExpr(tokenize(x))); } catch (e) { return null; } });
     return h.includes(null) ? { err: '式を読み取れません' } : { html: h.join('') };
   }
-  if (/^[ア-エ,]+$/.test(raw)) return { html: raw.replace(/,/g, '，') };
+  if (/^[ア-オ,]+$/.test(raw)) return { html: raw.replace(/,/g, '，') };
   if (/[∠△組は≡∽∥⊥辺]|[A-Z]{2}/.test(raw)) return { html: esc0(raw).replace(/,/g, '、') };
   if (/[万億兆:]/.test(raw)) return { html: esc0(raw).replace(/:/g, '：') };
+  if (/^\d+(\.\d+)?[^\d,]*以上\d+(\.\d+)?[^\d,]*未満$/.test(raw)) return { html: esc0(raw).replace('以上', '以上 ') };
   if (/あまり|余り/.test(raw)) return { html: esc0(raw).replace(/(あまり|余り)/, ' あまり ') };
   try {
     const A = parseAnswer(raw);

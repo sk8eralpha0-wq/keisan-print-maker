@@ -141,7 +141,7 @@ const polyOf = (l) => l.reduce((p, x) => p.mul(typeof x === 'number' ? P.c(x) : 
 /** 数 → 文字（abc 順）に並べかえたもの */
 const sortF = (l) => [...l.filter(x => typeof x === 'number'), ...l.filter(x => typeof x !== 'number').sort()];
 const signFr = (neg, n, d) => (neg ? MINUS : '') + H.frac(n, d);
-const uA = (e, u, pre = '') => (TXT ? e : `${pre ? ja(pre) + ' ' : ''}${e} ${ja(u)}`);
+const uA = (e, u, pre = '') => (TXT ? String(e) : `${pre ? ja(pre) + ' ' : ''}${e} ${ja(u)}`);
 const uP = (e, u, pre) => (TXT ? e : uA(`(${e})`, u, pre)); // 和・差に単位をつけるときは（ ）でくくる
 const wordP = (text, a, steps, form = 'u-lit') => bP('', bQ(text), a, steps, form, { gr: true });
 
