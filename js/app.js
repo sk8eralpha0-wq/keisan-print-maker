@@ -30,7 +30,7 @@ const DEFAULT = {
   level: '1', intOnly: true, order: 'G',
   cols: 2, space: 'b', paperSet: false, paperVer: 0, title: '計算プリント', ptitle: '', ptFor: [], keepTitle: false, meta: true, expDetail: false, score: true, showAns: false,
   types: {}, cfgs: {}, terms: {}, tn: {},
-  seed: 0, ver: RULE_VER, rerolls: {}, retry: null, variant: 0, variants: 1, step: null, stepTip: true,
+  seed: 0, ver: RULE_VER, rerolls: {}, retry: null, variant: 0, variants: 1, step: null, stepN: null, stepTip: true,
   grade: 1, view: 'q', print: { q: true, a: true, e: false },
 };
 let state = load();
@@ -49,6 +49,7 @@ function load() {
   try { s = JSON.parse(localStorage.getItem('kpm2-state') || '{}'); } catch (e) { /* ignore */ }
   const st = { ...structuredClone(DEFAULT), ...s };
   if (!st.seed) st.seed = newSeed();
+  if (!(Number.isInteger(st.stepN) && st.stepN >= 1 && st.stepN <= MAX_TOTAL)) st.stepN = null;
   // 用紙は「2列で1枚に10問」が基本。前の版の設定は一度だけ基本に直し、ステップやセットが決めた用紙も持ちこさない（先生が選んだ形は残す）
   if (st.paperVer !== 1 || st.paperSet) Object.assign(st, { cols: 2, space: 'b', paperSet: false, paperVer: 1 });
   // 開いたときは、単元を何も選んでいない状態から始める（前回の選択・ステップ・類題は持ちこさない。用紙やレベルの設定は残す）
@@ -977,7 +978,25 @@ function renderLadder(sync = true) {
   $('#stepPrev').disabled = cur <= 0;
   $('#stepNext').disabled = cur >= T.steps.length - 1;
   $('#stepNext').textContent = cur < 0 ? 'ステップ1から始める ▶' : '次のステップ ▶';
+  // 1回の問題数：ステップのプリントを出しているときは、その問題数を見せる
+  const now = stepNow();
+  $('#stepCnt').value = now; $('#stepDec').disabled = now <= 1; $('#stepInc').disabled = now >= MAX_TOTAL;
+  $$('#stepNums button').forEach(b => b.classList.toggle('on', b.dataset.n ? state.stepN === +b.dataset.n : !state.stepN));
   const on = $('#ladder button.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+}
+/** ステップのプリントを、今の一覧で見ているか */
+const onStep = () => !!state.step && !state.retry && state.step.t === ladderTopic;
+const stepNow = () => (onStep() ? total() : state.stepN || stepCount(ladderTopic, 0));
+/** 1回の問題数を決める（null はおすすめの数）。次のステップにも同じ数を使う */
+function setStepN(v) {
+  if (v !== null) {
+    v = Math.floor(+v || 0);
+    if (v < 1 || v > MAX_TOTAL) { toast(`問題数は1〜${MAX_TOTAL}問で決められます`); v = v < 1 ? 1 : MAX_TOTAL; }
+  }
+  if (!onStep()) { state.stepN = v; renderLadder(false); save(); return; }
+  const { t, s } = state.step;
+  if (v === state.stepN && (v || stepCount(t, s)) === total()) { renderLadder(false); return; }
+  changeSettings(() => { state.stepN = v; Object.assign(state, { types: {}, cfgs: {}, terms: {}, tn: {} }, stepState(t, s, v)); });
 }
 /** ステップ・セットの用紙：形が書いてあればその形、なければ基本（2列で10問）。先生が選んだ形は、1枚に10問以上入るならそのまま使う */
 function setPaper(x) {
@@ -987,7 +1006,7 @@ function setPaper(x) {
 function goStep(si) {
   const T = STEPS[ladderTopic]; if (!T.steps[si]) return;
   changeSettings(() => {
-    Object.assign(state, { types: {}, cfgs: {}, terms: {} }, stepState(ladderTopic, si));
+    Object.assign(state, { types: {}, cfgs: {}, terms: {} }, stepState(ladderTopic, si, state.stepN));
     const s = T.steps[si];
     // 筆算などは、ステップに書いた用紙の形にする
     setPaper(s);
@@ -998,6 +1017,12 @@ function goStep(si) {
 }
 $('#stepTopic').addEventListener('change', (e) => { ladderTopic = +e.target.value; renderLadder(false); });
 $('#ladder').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) goStep(+b.dataset.s); });
+$('#stepNums').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setStepN(b.dataset.n ? +b.dataset.n : null); });
+$('#stepDec').addEventListener('click', () => setStepN(stepNow() - 1));
+$('#stepInc').addEventListener('click', () => setStepN(stepNow() + 1));
+$('#stepCnt').addEventListener('focus', (e) => e.target.select());
+$('#stepCnt').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+$('#stepCnt').addEventListener('change', (e) => setStepN(e.target.value));
 $('#stepPrev').addEventListener('click', () => { if (state.step) goStep(state.step.s - 1); });
 $('#stepNext').addEventListener('click', () => goStep(state.step && state.step.t === ladderTopic ? state.step.s + 1 : 0));
 $('#optAns').addEventListener('change', (e) => { state.showAns = e.target.checked; update({ regen: false, panel: false }); });
@@ -1285,6 +1310,8 @@ function applyHash() {
   if (p.has('mt')) state.meta = p.get('mt') !== '0';
   if (p.has('ed')) state.expDetail = p.get('ed') === '1';
   state.step = stepFromRef(p.get('st'), state.ver);
+  // リンクのプリントの問題数が今の設定とちがうときは、次のステップもその数にそろえる
+  if (state.step && !state.retry) { const n = total(), rec = stepCount(state.step.t, state.step.s); if (n && n !== (state.stepN || rec)) state.stepN = n === rec ? null : n; }
   state.variants = Math.min(VLETTERS.length - (state.variant || 0), Math.max(1, +p.get('vn') || 1));
   for (const e of (p.get('vr') || '').split(',')) { const m = /^([1-3]):(\d+)\.(\d+)$/.exec(e); if (m) state.rerolls[`${m[1]}:${m[2]}`] = +m[3]; }
   return true;

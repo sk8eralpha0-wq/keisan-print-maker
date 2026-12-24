@@ -666,10 +666,13 @@ const STEP_ORDER = ['j-num', 'j-sign', 'j-mono', 'j-lit', 'j-eq1', 'j-wp1', 'j-p
   'j-exp', 'j-root', 'j-sqrt', 'j-eq2', 'j-wp3', 'j-para', 'j-fw3', 'j-sim', 'j-simp', 'j-circ', 'j-pyth', 'j-samp'];
 STEPS.sort((a, b) => STEP_ORDER.indexOf(a.key) - STEP_ORDER.indexOf(b.key) || a.no - b.no); // 小学（-1）が先
 
-/** ステップを設定に直す（タイトルは「正負の数 ステップ3 たし算のまとめ」） */
-function stepState(ti, si) {
+/** ステップに書いてある問題数（おすすめ） */
+const stepCount = (ti, si) => Object.values(STEPS[ti].steps[si].units).reduce((a, x) => a + (x.n || x), 0);
+/** ステップを設定に直す（タイトルは「ステップ3　たし算のまとめ」）。n は先生が決めた問題数。なければおすすめの数 */
+function stepState(ti, si, n = null) {
   const T = STEPS[ti], s = T.steps[si];
   const st = presetState({ ...s, title: `ステップ${si + 1}　${s.name}` });
+  if (n) st.counts = Object.fromEntries(scaleN(Object.entries(st.counts).map(([id, k]) => ({ id, n: k })), n).map(x => [x.id, x.n]));
   delete st.variants; // 数ちがいプリントの設定は、ステップを進めてもそのまま
   return { ...st, step: { t: ti, s: si, k: T.key } };
 }

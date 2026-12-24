@@ -813,3 +813,5 @@ body.view-e:not(.is-empty) .exp-only { display: inline-flex !important; }
 .uopts .tnsw + .tnote { padding-left: 0; }
 /* 型ごとに決めるとコードが長くなるので、折り返せるようにする */
 .code-chip { min-width: 0; max-width: 100%; } .code-chip b { min-width: 0; overflow-wrap: anywhere; } .sf { gap: 4mm; } .sf span:first-child { min-width: 0; overflow-wrap: anywhere; } .sf span:last-child { flex: none; } .sh-fields { min-width: 0; } .sh-fields .fcode { min-width: 0; font-size: 8.5pt; color: #555; overflow-wrap: anywhere; } .code-chip { white-space: normal; }
+/* ステップ学習の1回の問題数 */
+.step-n { margin-top: 8px; display: grid; gap: 4px; } .step-n-top { display: flex; align-items: center; justify-content: space-between; } .step-n .stepper button:disabled { opacity: .3; cursor: default; } .step-n .seg button { white-space: nowrap; }

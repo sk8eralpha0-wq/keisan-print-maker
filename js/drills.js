@@ -542,12 +542,14 @@ function makeProblem(unitId, lv, t, cfg, seedParts, opts, used, scenes) {
   const u = UNIT_BY_ID[unitId];
   // ver：作成ルールの版（RULE_VER）。問題の作り方を変えるときは、古い版の作り方も残して ver で分ける
   const o = { int: opts.int, t: t || 0, cfg: cfg || (u.drill ? drillDefaults(u) : null), n: opts.n || 0, ver: opts.ver || RULE_VER };
-  for (let at = 0; at < 80; at++) {
+  // 80回までに新しい問題が見つからないとき（種類の少ない型を多く出したとき）は、さらにさがし、最後は同じ問題がもう一度出てもよいことにする
+  let dup = false;
+  for (let at = 0; at < (dup ? 400 : 80); at++) {
     const seed = hashInts(...seedParts, at, u.idx * 7 + lv, o.t);
     try {
       const p = u.gen(new Rng(seed), lv, o);
       if (!p || !p.q || !p.a) continue;
-      if (used && used.has(p.q) && at < 79) continue;
+      if (used && used.has(p.q) && at !== 79 && at < 300) { dup = true; continue; }
       if (scenes && p.sc && scenes.has(p.sc) && at < 60) continue; // 図形の証明：まだ出ていない場面をさがす
       const pt = withText(() => u.gen(new Rng(seed), lv, o));
       p.at = pt.a; p.mis = pt.mis || []; p.form = p.form || u.form;

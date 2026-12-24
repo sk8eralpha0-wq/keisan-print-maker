@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="計算プリント">
-  <link rel="stylesheet" href="css/style.css?v=2026122812">
+  <link rel="stylesheet" href="css/style.css?v=2026122813">
 </head>
 <body>
   <header class="topbar no-print">
@@ -38,6 +38,11 @@
         <h2>ステップ学習</h2>
         <p class="mini">苦手な生徒向け。小さな段階を1つずつ進めます</p>
         <select id="stepTopic" aria-label="ステップ学習の内容"></select>
+        <div class="step-n">
+          <div class="step-n-top"><span class="mini">1回の問題数</span>
+            <div class="stepper sm"><button id="stepDec" aria-label="1回の問題数を1問減らす">−</button><input class="cnt" id="stepCnt" type="number" min="1" max="40" inputmode="numeric" aria-label="1回の問題数"><button id="stepInc" aria-label="1回の問題数を1問増やす">＋</button></div></div>
+          <div class="seg small" id="stepNums" role="group" aria-label="1回の問題数を選ぶ"><button title="ステップごとに決めてある問題数にします">おすすめ</button><button data-n="5">5問</button><button data-n="10">10問</button><button data-n="20">20問</button><button data-n="30">30問</button></div>
+        </div>
         <ol class="ladder" id="ladder"></ol>
         <div class="ladder-nav">
           <button id="stepPrev" class="btn ghost small">◀ 前のステップ</button>
@@ -231,27 +236,27 @@
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
-  <script src="js/math.js?v=2026122812"></script>
-  <script src="js/expr.js?v=2026122812"></script>
-  <script src="js/units.js?v=2026122812"></script>
-  <script src="js/drills.js?v=2026122812"></script>
-  <script src="js/elem.js?v=2026122812"></script>
-  <script src="js/elem2.js?v=2026122812"></script>
-  <script src="js/graph.js?v=2026122812"></script>
-  <script src="js/wordfig.js?v=2026122812"></script>
-  <script src="js/word.js?v=2026122812"></script>
-  <script src="js/geomfig.js?v=2026122812"></script>
-  <script src="js/geom.js?v=2026122812"></script>
-  <script src="js/proof.js?v=2026122812"></script>
-  <script src="js/basic.js?v=2026122812"></script>
-  <script src="js/data.js?v=2026122812"></script>
-  <script src="js/func.js?v=2026122812"></script>
-  <script src="js/draw.js?v=2026122812"></script>
-  <script src="js/grade.js?v=2026122812"></script>
-  <script src="js/code.js?v=2026122812"></script>
-  <script src="js/presets.js?v=2026122812"></script>
-  <script src="js/steps.js?v=2026122812"></script>
-  <script src="js/app.js?v=2026122812"></script>
+  <script src="js/math.js?v=2026122813"></script>
+  <script src="js/expr.js?v=2026122813"></script>
+  <script src="js/units.js?v=2026122813"></script>
+  <script src="js/drills.js?v=2026122813"></script>
+  <script src="js/elem.js?v=2026122813"></script>
+  <script src="js/elem2.js?v=2026122813"></script>
+  <script src="js/graph.js?v=2026122813"></script>
+  <script src="js/wordfig.js?v=2026122813"></script>
+  <script src="js/word.js?v=2026122813"></script>
+  <script src="js/geomfig.js?v=2026122813"></script>
+  <script src="js/geom.js?v=2026122813"></script>
+  <script src="js/proof.js?v=2026122813"></script>
+  <script src="js/basic.js?v=2026122813"></script>
+  <script src="js/data.js?v=2026122813"></script>
+  <script src="js/func.js?v=2026122813"></script>
+  <script src="js/draw.js?v=2026122813"></script>
+  <script src="js/grade.js?v=2026122813"></script>
+  <script src="js/code.js?v=2026122813"></script>
+  <script src="js/presets.js?v=2026122813"></script>
+  <script src="js/steps.js?v=2026122813"></script>
+  <script src="js/app.js?v=2026122813"></script>
   <script>
     // アプリとしてインストールでき、ネットがなくても開けるようにする（https か localhost のときだけ）
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {

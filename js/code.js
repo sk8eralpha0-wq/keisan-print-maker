@@ -67,13 +67,14 @@ function tnList(st, u) {
   return out.length ? out : null;
 }
 const tnSum = (l) => (l || []).reduce((s, x) => s + x.n, 0);
-/** 比をなるべく変えずに、合計を total にする（端数は大きい順に1問ずつ） */
-function scaleTn(list, total) {
+/** 比をなるべく変えずに、n の合計を total にする（端数は大きい順に1問ずつ。0問になったものは外す） */
+function scaleN(list, total) {
   const S = tnSum(list), a = list.map((x, i) => { const v = x.n * total / S; return { ...x, i, n: Math.floor(v), r: v - Math.floor(v) }; });
   let left = total - tnSum(a);
   for (const x of [...a].sort((p, q) => q.r - p.r || p.i - q.i)) { if (left <= 0) break; x.n++; left--; }
-  return Object.fromEntries(a.filter(x => x.n > 0).map(x => [`${x.l}-${x.t}`, x.n]));
+  return a.filter(x => x.n > 0);
 }
+const scaleTn = (list, total) => Object.fromEntries(scaleN(list, total).map(x => [`${x.l}-${x.t}`, x.n]));
 /** 単元の問題数やレベルが変わったあとに、型ごとの指定をそれに合わせる。レベルに合わなくなって外した単元を返す */
 function syncTn(st) {
   const off = [];

@@ -22,9 +22,9 @@ const N = FULL ? 150 : 25;
 const ctx = { console };
 vm.createContext(ctx);
 const src = FILES.map(f => fs.readFileSync(path.join(ROOT, 'js', f + '.js'), 'utf8')).join('\n;\n') +
-  '\n;Object.assign(this, { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, tnList, syncTn, scaleTn, typeBit, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput });';
+  '\n;Object.assign(this, { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, tnList, syncTn, scaleTn, stepCount, typeBit, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput });';
 vm.runInContext(src, ctx, { filename: 'app-scripts.js' });
-const { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, tnList, syncTn, scaleTn, typeBit, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput } = ctx;
+const { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, tnList, syncTn, scaleTn, stepCount, typeBit, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput } = ctx;
 
 /* ---------- 結果の記録 ---------- */
 const results = [];
@@ -655,6 +655,28 @@ for (let ti = 0; ti < STEPS.length; ti++) {
     check(ex && ex.q && ex.a && ex.steps.length > 0, `${tag}：例題に途中式がありません`);
     check(fromCode(toCode(st)) !== null, `${tag}：コードにできません`);
   });
+}
+// 1回の問題数を変えたとき：合計がぴったりで、型・レベル・題名は変わらない
+for (let ti = 0; ti < STEPS.length; ti++) STEPS[ti].steps.forEach((step, si) => {
+  const base = stepState(ti, si), tag = `${STEPS[ti].topic} ステップ${si + 1}`;
+  check(JSON.stringify(stepState(ti, si, stepCount(ti, si))) === JSON.stringify(base), `${tag}：おすすめと同じ数なのに設定が変わります`);
+  for (const n of [1, 3, 5, 10, 17, 20, 30, 40]) {
+    const st = { ...baseState(), ...stepState(ti, si, n), seed: 9 }, ss = buildSlots(st);
+    const { counts: a, ...x } = stepState(ti, si, n), { counts: b, ...y } = base;
+    check(ss.length === n && JSON.stringify(x) === JSON.stringify(y) && Object.keys(a).every(id => b[id]), `${tag}：${n}問にできません`);
+    if (n >= Object.keys(b).length) check(Object.keys(a).length === Object.keys(b).length, `${tag}：${n}問にすると出ない単元があります`);
+    const back = fromCode(toCode(st)); check(back && slotsKey({ ...st, ...back }) === slotsKey(st), `${tag}：${n}問のコードが読み直せません`);
+  }
+  const ps = buildProblems({ ...baseState(), ...stepState(ti, si, 40), seed: 9 });
+  check(ps.length === 40 && ps.every(p => p.form !== 'none'), `${tag}：40問が正しく作れません`);
+});
+// 先に作った問題によって、中身が変わらない（一覧そのものを並べかえると変わってしまう）
+{
+  const jobs = [];
+  for (const u of UNITS) if (!u.drill) for (const lv of [1, 2, 3]) u.types[lv].forEach((name, t) => { for (let s = 1; s <= 6; s++) jobs.push([u.id, lv, t, s, name]); });
+  const make = ([id, lv, t, s]) => { const p = makeProblem(id, lv, t, null, [s, 77], { int: true }, null); return [p.q, p.fig || '', p.a, p.at].join('|'); };
+  const first = jobs.map(make);
+  for (let i = jobs.length - 1; i >= 0; i--) check(make(jobs[i]) === first[i], `${jobs[i][0]} LV${jobs[i][1]} ${jobs[i][4]}：作る順番で問題が変わります`);
 }
 // 版4：同符号・異符号の加法
 for (let sd = 0; sd < 100; sd++) for (const n of [0, 3]) {

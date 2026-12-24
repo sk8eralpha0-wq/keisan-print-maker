@@ -77,7 +77,7 @@ function genFx1(r, lv, o) {
       const [s, k, w] = r.pick(t ? INV_CTX : PROP_CTX)(r);
       return fxP(s + askF(), t ? yHyp(k) : yIs(linP(k)), [lbl('ことばの式') + ja(w), lbl(t ? 'y＝a/x の形（反比例）' : 'y＝ax の形（比例）') + (t ? yHyp(k) : yIs(linP(k)))], 'expr');
     }
-    const k = r.pick(['p', 'i']), n = r.int(1, 2), oth = r.shuffle([...KIND[k === 'p' ? 'i' : 'p'].map(f => [f, 0]), ...KIND.n.map(f => [f, 0])]).slice(0, 3 - n), l = r.shuffle([...r.shuffle(KIND[k]).slice(0, n).map(f => [f, 1]), ...oth]).map(([f, ok]) => [f(r).replace(/ ([xy]) /g, (m, v) => ` ${V_(v)} `), ok]);
+    const k = r.pick(['p', 'i']), n = r.int(1, 2), oth = r.shuffle([...KIND[k === 'p' ? 'i' : 'p'].map(f => [f, 0]), ...KIND.n.map(f => [f, 0])]).slice(0, 3 - n), l = r.shuffle([...r.shuffle(KIND[k].slice()).slice(0, n).map(f => [f, 1]), ...oth]).map(([f, ok]) => [f(r).replace(/ ([xy]) /g, (m, v) => ` ${V_(v)} `), ok]);
     return fxP(`${fY()} が ${fX()} に${k === 'p' ? '比例' : '反比例'}するものをすべて選びなさい。`, l.map((x, i) => (x[1] ? KANA[i] : '')).filter(Boolean).join('，'),
       [lbl('比例') + ja('y＝ax（x が2倍になると、y も2倍）'), lbl('反比例') + ja('y＝a/x（x が2倍になると、y は1/2倍）')], 'sel', { fig: opts(l.map(x => x[0])) });
   }
