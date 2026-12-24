@@ -53,6 +53,14 @@ function solve3(sc) {
   return [...f.steps, f.a];
 }
 
+/** 用紙にのせるヒント。tip：考え方 / def：文字の決め方（問題文に書いてあれば空） / qs：[量の名前, 式] の穴うめ */
+const wTip = (s) => wSay(s.replace(/<[^>]+>/g, ''));
+function wHint(sc, mode) {
+  if (TXT) return null;
+  const eqs = Array.isArray(sc.eq) && !sc.qty ? sc.eq : []; // 量の穴うめがあれば、2つの式は自分で書く
+  return { tip: wTip(sc.tip), def: mode ? '' : wSay(`${sc.def}とする`), need: /[xy]/.test(sc.tip.replace(/<[^>]+>/g, '')),
+    qs: [...(sc.qty || []).map(([l, s]) => [wSay(l), mt(s)]), ...eqs.map((s, i) => [`${'①②'[i]}${sc.why ? sc.why[i] : 'の式'}`, mt(s)])] };
+}
 /** 場面から問題を作る。mode：'eq' 方程式だけをつくる / 'hint' 文字の決め方つき / '' 自分で文字を決める */
 function wProb(sc, mode) {
   sc.def = sc.def.trim().replace(/[a-zA-Z]$/, '$& ');
@@ -60,7 +68,7 @@ function wProb(sc, mode) {
   const text = mode === 'eq' ? `${sc.s}${sc.def}とするとき、${two2 ? '連立方程式' : '方程式'}をつくりなさい。` : `${sc.s}${sc.ask}${mode === 'hint' ? `<span class="wh">（${sc.def}とする）</span>` : ''}`;
   const show = eqs.map(s => wNow(mt(s))).join('，');
   const st = [dh(sc.tip), ...(mode ? [] : [lbl('文字の決め方') + wSay(`${sc.def}とする`)]), ...(sc.qty || []).map(([l, s]) => (mode === 'eq' ? lbl(l) + mt(s) : dt(l, mt(s))))];
-  const base = { ins: '', q: `<span class="wq">${text.replace(/[xy]/g, m => H.v(m))}</span>`, gr: true, wp: true, wf: !TXT && sc.fig ? sc.fig(...(mode ? ['x', 'y'] : ['？', '？'])) : '' };
+  const base = { ins: '', q: `<span class="wq">${text.replace(/[xy]/g, m => H.v(m))}</span>`, gr: true, wp: true, hint: wHint(sc, mode), wf: !TXT && sc.fig ? sc.fig(...(mode ? ['x', 'y'] : ['？', '？'])) : '' };
   const eqSteps = two2 ? eqs.map((s, i) => lbl(`${sc.why ? sc.why[i] : ''} ${'①②'[i]}`) + mt(s)) : [lbl('方程式は') + mt(sc.eq)];
   if (mode === 'eq') return { ...base, a: TXT ? eqs.map(mt).join('，') : `<span class="wea">${show}</span>`, form: 'eqn', steps: [...st, ...(two2 ? eqSteps : [])] };
   const ans = sc.ans.map(([a, v, b]) => wNow(`<span class="gja">${a}</span>${gN(v)}<span class="gja">${b}</span>`)).join(`<span class="gja">、</span>`);

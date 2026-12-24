@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="計算プリント">
-  <link rel="stylesheet" href="css/style.css?v=2026122813">
+  <link rel="stylesheet" href="css/style.css?v=2026122814">
 </head>
 <body>
   <header class="topbar no-print">
@@ -129,6 +129,7 @@
           <button data-set="p" class="ptab">✎ 画面で解く<small id="cntP"></small></button>
         </div>
         <label class="switch compact sheet-only" title="問題用紙に答えを赤字で表示します（先生の採点用。印刷にも出ます）"><input type="checkbox" id="optAns"><span></span>答えを赤字で表示</label>
+        <div class="hint-sel" id="hintSel" title="文章題に、考え方や式の穴うめを印刷します（苦手な生徒向け）" hidden><span class="mini">文章題のヒント</span><div class="seg small" id="optHint" role="group" aria-label="文章題のヒント"><button data-v="0">なし</button><button data-v="1">考え方</button><button data-v="2">考え方＋穴うめ</button></div></div>
         <label class="switch compact exp-only" title="解説に、途中の式と「なぜその操作をするのか」を書き足します（苦手な生徒向け。印刷にも出ます）"><input type="checkbox" id="optDetail"><span></span>くわしい解説</label>
         <div class="grow"></div>
         <div class="code-chip" title="プリントの下にも印刷されます。このコードがあれば、同じプリントや類題をいつでも作れます">コード <b id="codeText"></b><button id="btnCopyCode" class="icon" aria-label="コードをコピー">⧉</button></div>
@@ -236,27 +237,27 @@
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
-  <script src="js/math.js?v=2026122813"></script>
-  <script src="js/expr.js?v=2026122813"></script>
-  <script src="js/units.js?v=2026122813"></script>
-  <script src="js/drills.js?v=2026122813"></script>
-  <script src="js/elem.js?v=2026122813"></script>
-  <script src="js/elem2.js?v=2026122813"></script>
-  <script src="js/graph.js?v=2026122813"></script>
-  <script src="js/wordfig.js?v=2026122813"></script>
-  <script src="js/word.js?v=2026122813"></script>
-  <script src="js/geomfig.js?v=2026122813"></script>
-  <script src="js/geom.js?v=2026122813"></script>
-  <script src="js/proof.js?v=2026122813"></script>
-  <script src="js/basic.js?v=2026122813"></script>
-  <script src="js/data.js?v=2026122813"></script>
-  <script src="js/func.js?v=2026122813"></script>
-  <script src="js/draw.js?v=2026122813"></script>
-  <script src="js/grade.js?v=2026122813"></script>
-  <script src="js/code.js?v=2026122813"></script>
-  <script src="js/presets.js?v=2026122813"></script>
-  <script src="js/steps.js?v=2026122813"></script>
-  <script src="js/app.js?v=2026122813"></script>
+  <script src="js/math.js?v=2026122814"></script>
+  <script src="js/expr.js?v=2026122814"></script>
+  <script src="js/units.js?v=2026122814"></script>
+  <script src="js/drills.js?v=2026122814"></script>
+  <script src="js/elem.js?v=2026122814"></script>
+  <script src="js/elem2.js?v=2026122814"></script>
+  <script src="js/graph.js?v=2026122814"></script>
+  <script src="js/wordfig.js?v=2026122814"></script>
+  <script src="js/word.js?v=2026122814"></script>
+  <script src="js/geomfig.js?v=2026122814"></script>
+  <script src="js/geom.js?v=2026122814"></script>
+  <script src="js/proof.js?v=2026122814"></script>
+  <script src="js/basic.js?v=2026122814"></script>
+  <script src="js/data.js?v=2026122814"></script>
+  <script src="js/func.js?v=2026122814"></script>
+  <script src="js/draw.js?v=2026122814"></script>
+  <script src="js/grade.js?v=2026122814"></script>
+  <script src="js/code.js?v=2026122814"></script>
+  <script src="js/presets.js?v=2026122814"></script>
+  <script src="js/steps.js?v=2026122814"></script>
+  <script src="js/app.js?v=2026122814"></script>
   <script>
     // アプリとしてインストールでき、ネットがなくても開けるようにする（https か localhost のときだけ）
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {

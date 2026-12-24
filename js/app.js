@@ -28,7 +28,7 @@ const ELEM_GROUPS = [
 const DEFAULT = {
   counts: {},
   level: '1', intOnly: true, order: 'G',
-  cols: 2, space: 'b', paperSet: false, paperVer: 0, title: '計算プリント', ptitle: '', ptFor: [], keepTitle: false, meta: true, expDetail: false, score: true, showAns: false,
+  cols: 2, space: 'b', paperSet: false, paperVer: 0, title: '計算プリント', ptitle: '', ptFor: [], keepTitle: false, meta: true, expDetail: false, hint: 0, score: true, showAns: false,
   types: {}, cfgs: {}, terms: {}, tn: {},
   seed: 0, ver: RULE_VER, rerolls: {}, retry: null, variant: 0, variants: 1, step: null, stepN: null, stepTip: true,
   grade: 1, view: 'q', print: { q: true, a: true, e: false },
@@ -49,6 +49,7 @@ function load() {
   try { s = JSON.parse(localStorage.getItem('kpm2-state') || '{}'); } catch (e) { /* ignore */ }
   const st = { ...structuredClone(DEFAULT), ...s };
   if (!st.seed) st.seed = newSeed();
+  if (![0, 1, 2].includes(st.hint)) st.hint = 0;
   if (!(Number.isInteger(st.stepN) && st.stepN >= 1 && st.stepN <= MAX_TOTAL)) st.stepN = null;
   // 用紙は「2列で1枚に10問」が基本。前の版の設定は一度だけ基本に直し、ステップやセットが決めた用紙も持ちこさない（先生が選んだ形は残す）
   if (st.paperVer !== 1 || st.paperSet) Object.assign(st, { cols: 2, space: 'b', paperSet: false, paperVer: 1 });
@@ -144,6 +145,9 @@ function spaceFor(problems) {
   const wp = problems.some(p => p.wp || p.geo || p.nl); // 文章題・図形も、図と式を書く場所がいる
   if ((gfig || wp) && ['d', 's', 'm'].includes(key)) key = 'b';
   const sp = { ...SPACE[key], key, hsd, gfig, wp, auto: state.space === 'a' };
+  // 文章題のヒントを入れるときは、書く場所がせまくならないように問題を減らす（考え方＝4段、穴うめか、文の中に図があるとき＝3段）
+  const hn = hintOn(problems), hr = hn === 2 || problems.some(p => p.hint && /class="nline f(gr|mv|ov)/.test(p.q)) ? { h: 74, rows: 3 } : { h: 55.5, rows: 4 };
+  if (hn && sp.rows > hr.rows && !problems.some(p => p.wr || p.pf || p.cx)) return { ...sp, ...hr, hn };
   // 証明は、□に手で書ける大きさと、8行ほど書く場所がいるので、1枚6問（3段）にする
   if (problems.some(p => p.wr || p.pf || p.cx)) return { ...sp, h: 74, rows: 3, wr: true };
   if (!sp.drill || !problems.some(p => String(p.q).includes('class="sys"'))) return sp;
@@ -160,6 +164,13 @@ function boxHeight(html) {
   el.remove();
   return h;
 }
+/** 文章題のヒント（state.hint：1＝考え方、2＝考え方と式の穴うめ）。穴には、赤字で答えを出したときだけ式が入る */
+const hintOn = (ps) => (state.hint && ps.some(p => p.hint) ? state.hint : 0);
+function hintH(p) {
+  const h = p.hint, lv = state.hint; if (!h || !lv) return '';
+  const qs = lv === 2 ? h.qs.map(([l, b, open]) => `<span class="hq">${l}${open ? `　${open}` : `（<span class="hb"><span>${b}</span></span>）`}</span>`).join('') : '';
+  return `<div class="phint"><div><b>ヒント</b>${h.tip}</div>${h.def && (lv === 2 || h.need) ? `<div><b>文字</b>${h.def}</div>` : ''}${qs ? `<div class="hqs">${qs}</div>` : ''}</div>`;
+}
 /** 文章題の答えにそえる方程式（まる付けのときに、式も見られるように） */
 const eqnH = (p) => (p.eqn ? `<span class="weq">（式）${p.eqn}</span>` : '');
 function renderQuestions(S) {
@@ -169,10 +180,10 @@ function renderQuestions(S) {
   // 例題の枠のぶん、1枚目は行を減らす
   const box = stepBox();
   // 問題を並べられる高さは約243mm。例題の枠（約21mm、途中式が → でつながる形は約30mm）が入りきらないときだけ、1枚目の行を減らす
-  const boxH = box ? (box.includes('sb-fig') ? boxHeight(box) + 3 : box.includes('sb-flow') ? 30 : 21) : 0;
+  const boxH = box ? (box.includes('sb-fig') || sp.hn ? boxHeight(box) + 3 : box.includes('sb-flow') ? 30 : 21) : 0;
   // 基本の形では、例題の枠があっても10問のまま1枚に入れる（行の高さを少しつめる）
-  const fit = box && sp.key === 'b' ? Math.min(sp.h, (236 - boxHeight(box)) / sp.rows) : sp.h;
-  const cut = box && sp.key !== 'b' ? Math.max(0, Math.ceil((sp.rows * sp.h + boxH - 243) / sp.h)) * cols : 0;
+  const fit = box && sp.key === 'b' && !sp.hn ? Math.min(sp.h, (236 - boxHeight(box)) / sp.rows) : sp.h;
+  const cut = box && (sp.key !== 'b' || sp.hn) ? Math.max(0, Math.ceil((sp.rows * sp.h + boxH - 243) / sp.h)) * cols : 0;
   const pages = cut && problems.length > per - cut ? [problems.slice(0, per - cut), ...chunk(problems.slice(per - cut), per)] : chunk(problems, per);
   return pages.map((ps, pi) => {
     let prev = '';
@@ -200,14 +211,14 @@ function renderQuestions(S) {
         </div>`;
       return `<div class="prob${p.fig !== undefined ? ' hasg' : ''}${p.wp ? ' hasw' : ''}${p.wf ? ' hasf' : ''}${p.geo ? ' hasm' : ''}${p.wd ? ' haswd' : ''}" data-i="${p.n - 1}" data-v="${S.v}">
           <div class="pnum">(${p.n})</div>
-          <div class="pbody">${showIns && p.ins ? `<div class="pins">${p.ins}</div>` : ''}<div class="pq">${p.q}</div><div class="pans">${p.a}${eqnH(p)}</div>${p.wf ? `<div class="wfig">${p.wf}</div>` : ''}</div>
+          <div class="pbody">${showIns && p.ins ? `<div class="pins">${p.ins}</div>` : ''}<div class="pq">${p.q}</div>${hintH(p)}<div class="pans">${p.a}${eqnH(p)}</div>${p.wf ? `<div class="wfig">${p.wf}</div>` : ''}</div>
           <button class="reroll no-print" title="この問題だけ作り直す" aria-label="${p.n}番を作り直す">↻</button>
         </div>`;
     }).join('');
     // 行が余るページは、1問の高さを少し広げる（最大1.25倍。計算を書くスペースを増やす）
     const rowsUsed = Math.ceil(ps.length / cols), rowsAvail = sp.rows - (pi === 0 ? cut / cols : 0);
     // おまかせのときは、問題が少なければ用紙いっぱいまで広げる（最大2倍）
-    const rowh = !sp.drill && rowsUsed < rowsAvail ? Math.min(sp.h * rowsAvail / rowsUsed, sp.h * (sp.auto ? 2 : 1.25)) : pi === 0 ? fit : sp.h;
+    const rowh = !sp.drill && rowsUsed < rowsAvail ? Math.min((sp.hn && box && pi === 0 ? Math.min(sp.h * rowsAvail, 236 - boxH) : sp.h * rowsAvail) / rowsUsed, sp.h * (sp.auto ? 2 : 1.25)) : pi === 0 ? (sp.hn && cut ? Math.min((236 - boxH) / rowsUsed, sp.h * 1.25) : fit) : sp.h; // ヒントがあるときは縮めず、1枚目の段を減らす
     const lead = pi === 0 ? box + `<p class="sh-lead">${insLead}${sp.drill ? '答えを（　）に書きましょう。' : problems.some(p => p.cx) ? '作図は、コンパスと定規を使います。かいた線は消さずに残しておきましょう。' : problems.some(p => p.draw) ? 'グラフは、通る点をはっきりとって、直線は定規でかきましょう。' : problems.every(p => p.wp) ? 'わからない数を文字で表して、方程式をつくりましょう。' : problems.every(p => p.pf || p.wr) ? (problems.some(p => p.wr) ? '図に、等しい辺や角の印をつけてから書きましょう。' : '□にあてはまる辺・角・ことばを書いて、証明を完成させましょう。') : problems.every(p => p.form === 'pf') ? '図をよく見て答えましょう。' : problems.every(p => p.gr) ? '求め方も書きましょう。' : '途中の式も書きましょう。'}${problems.some(p => p.u === '2F' && !/通り/.test(p.a)) ? 'どの場合が起こることも、同様に確からしいとします。' : ''}${problems.some(p => !p.gr && /<i>/.test(p.q)) ? '文字を含む分母・除数は0でないものとします。' : ''}</p>` : '';
     return wrapPage(header('q', S) + lead +
       `<div class="grid ${cols === 2 ? 'c2' : ''} ${compact ? 'compact' : ''}${sp.gfig && rowh < 42 ? ' tight' : ''}" style="--cols:${cols};--rowh:${rowh.toFixed(1)}mm">${cells}</div>` +
@@ -250,14 +261,6 @@ const WHY = [
   [/^a².*＝\(/, '因数分解の公式を、そのまま当てはめます（展開の公式の逆）'],
   [/^小数を分数になおして/, '小数と分数がまざるときは、分数にそろえると正確に計算できます'],
 ];
-/** 途中式を「何をしたか」と式に分ける（説明の中に分数などの <span> が入っていてもよい） */
-function splitLbl(s) {
-  const head = '<span class="lbl">';
-  if (!s.startsWith(head)) return ['', s];
-  let depth = 1; const re = /<(\/?)span\b[^>]*>/g; re.lastIndex = head.length;
-  for (let m; (m = re.exec(s));) { depth += m[1] ? -1 : 1; if (!depth) return [s.slice(head.length, m.index), s.slice(re.lastIndex)]; }
-  return ['', s];
-}
 /** 解説1問分：左の列に「何をしたか」、右の列に式をそろえて書く。くわしい解説では途中の式と理由も出す */
 function explainItem(p) {
   const detail = state.expDetail;
@@ -340,7 +343,7 @@ function renderSheets() {
   const sp = spaceFor(problems), per = sp.rows * state.cols;
   const sheets = Math.ceil(Math.max(problems.length, 1) / per);
   const autoName = { b: '基本', s: 'せまい', m: 'ふつう', l: '広い' }[sp.key];
-  $('#pageInfo').textContent = `${sp.auto && problems.length ? `おまかせで「${autoName}」にしています。` : ''}${['d', 's', 'm'].includes(state.space) && sp.gfig ? 'グラフの図を入れるので、「基本」の広さにしています。' : ''}${['d', 's', 'm'].includes(state.space) && sp.wp && !sp.gfig ? '文章題・図形の問題は、図と式を書く場所がいるので、「基本」の広さにしています。' : ''}${state.space === 'b' && sp.hsd ? 'わり算の筆算は書く行が多いので、1枚8問にしています。' : ''}${sp.wr ? '証明の問題は、書く行が多いので、1枚6問にしています。' : ''}問題用紙は1枚に${per}問まで入ります（いまは ${sets.length > 1 ? `${sets.length}種類 × ${sheets}枚` : `${sheets}枚`}）。`;
+  $('#pageInfo').textContent = `${sp.hn ? `文章題のヒントを入れるので、1枚${per}問にしています。` : ''}${sp.auto && problems.length ? `おまかせで「${autoName}」にしています。` : ''}${['d', 's', 'm'].includes(state.space) && sp.gfig ? 'グラフの図を入れるので、「基本」の広さにしています。' : ''}${['d', 's', 'm'].includes(state.space) && sp.wp && !sp.gfig ? '文章題・図形の問題は、図と式を書く場所がいるので、「基本」の広さにしています。' : ''}${state.space === 'b' && sp.hsd ? 'わり算の筆算は書く行が多いので、1枚8問にしています。' : ''}${sp.wr ? '証明の問題は、書く行が多いので、1枚6問にしています。' : ''}問題用紙は1枚に${per}問まで入ります（いまは ${sets.length > 1 ? `${sets.length}種類 × ${sheets}枚` : `${sheets}枚`}）。`;
   $('#codeText').closest('.code-chip').classList.toggle('multi', sets.length > 1);
   $('#retryBanner').hidden = !state.retry;
   if (state.retry) {
@@ -375,6 +378,8 @@ function applyViewAndPrint() {
   document.body.classList.toggle('show-ans', !!state.showAns);
   document.body.classList.toggle('view-p', state.view === 'p');
   document.body.classList.toggle('view-e', state.view === 'e');
+  $('#hintSel').hidden = state.view !== 'q' || !problems.some(p => p.hint);
+  $$('#optHint button').forEach(b => { const on = +b.dataset.v === state.hint; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 }
 function fitPages() {
   const pv = $('#preview');
@@ -931,6 +936,7 @@ $('#optTitle').addEventListener('input', (e) => {
   clearTimeout(titleTimer); titleTimer = setTimeout(() => update({ panel: false }), 250);
 });
 $('#optKeepTitle').addEventListener('change', (e) => { state.keepTitle = e.target.checked; save(); });
+$('#optHint').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { state.hint = +b.dataset.v; update({ panel: false }); } });
 $('#optDetail').addEventListener('change', (e) => { state.expDetail = e.target.checked; update({ panel: false }); });
 $('#optMeta').addEventListener('change', (e) => { state.meta = e.target.checked; update({ panel: false }); });
 $('#btnUndo').addEventListener('click', undo);
@@ -1071,6 +1077,7 @@ function shareHash() {
   if (state.ptitle) p.set('pt', state.ptitle);
   if (state.meta === false) p.set('mt', '0');
   if (state.expDetail) p.set('ed', '1');
+  if (state.hint) p.set('hn', state.hint);
   if ((state.variants || 1) > 1 && !state.retry) {
     p.set('vn', state.variants);
     // B版以降の「1問だけ作り直し」も残す
@@ -1180,7 +1187,7 @@ function renderFavs() {
   $('#favs').innerHTML = favs().map((f, i) =>
     `<span class="fav ${f.kind === 'print' ? 'fixed' : ''}"><button data-i="${i}" title="${esc(f.desc)}${f.kind === 'print' ? '（いつも同じ問題）' : '（開くたびに新しい問題）'}">${f.kind === 'print' ? '<i class="pin">同</i>' : ''}${esc(f.name)}</button><button class="x" data-x="${i}" aria-label="${esc(f.name)}を削除">×</button></span>`).join('');
 }
-const favSettings = () => ({ counts: state.counts, types: state.types, cfgs: state.cfgs, terms: state.terms, tn: state.tn, level: state.level, intOnly: state.intOnly, order: state.order, cols: state.cols, space: state.space, title: state.title, ptitle: state.ptitle, meta: state.meta, score: state.score, variants: state.variants });
+const favSettings = () => ({ counts: state.counts, types: state.types, cfgs: state.cfgs, terms: state.terms, tn: state.tn, level: state.level, intOnly: state.intOnly, order: state.order, cols: state.cols, space: state.space, title: state.title, ptitle: state.ptitle, meta: state.meta, hint: state.hint, score: state.score, variants: state.variants });
 $('#btnFavSave').addEventListener('click', () => {
   if (!total() && !state.retry) { toast('単元を選んでから保存してください'); return; }
   $('#favName').value = `${state.title} ${problems.length}問`.slice(0, 20);
@@ -1308,6 +1315,7 @@ function applyHash() {
   if (p.has('sc')) state.score = p.get('sc') === '1';
   state.ptitle = (p.get('pt') || '').slice(0, 30); state.ptFor = []; settleTitle(state.ptitle, false);
   if (p.has('mt')) state.meta = p.get('mt') !== '0';
+  state.hint = { 1: 1, 2: 2 }[p.get('hn')] || 0;
   if (p.has('ed')) state.expDetail = p.get('ed') === '1';
   state.step = stepFromRef(p.get('st'), state.ver);
   // リンクのプリントの問題数が今の設定とちがうときは、次のステップもその数にそろえる

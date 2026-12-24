@@ -82,6 +82,14 @@ const dt = (t, body) => `<i class="dt"></i>${lbl(t)}${body}`;
 const dh = (t) => `<i class="dh"></i>${t}`;
 /** くわしい解説だけの行か */
 const isDetailStep = (s) => s.startsWith('<i class="dt">') || s.startsWith('<i class="dh">');
+/** 途中式を「何をしたか」と式に分ける（説明の中に分数などの <span> が入っていてもよい） */
+function splitLbl(s) {
+  const head = '<span class="lbl">';
+  if (!s.startsWith(head)) return ['', s];
+  let depth = 1; const re = /<(\/?)span\b[^>]*>/g; re.lastIndex = head.length;
+  for (let m; (m = re.exec(s));) { depth += m[1] ? -1 : 1; if (!depth) return [s.slice(head.length, m.index), s.slice(re.lastIndex)]; }
+  return ['', s];
+}
 
 function decBody(q) {
   // わり切れる小数は、3.4375 のように最後まで書く（3けたで丸めると、まちがった答えになる）

@@ -261,6 +261,23 @@ section('型ごとの問題数');
   for (const bad of ['1TGA-A_-AAAAA', '1TGA-A_0-AAAAA', '1TGA-A_00-AAAAA', '1TGA-A_Z3-AAAAA', '1TGA-A_03*04-AAAAA', '1TGA-A_0Z*1Z-AAAAA', '1TGA-A-AAAAA']) check(!fromCode(bad), '不正なコード「' + bad + '」を受け付けてしまいます');
 }
 
+/* ---------- 文章題のヒント ---------- */
+section('文章題のヒント');
+for (const id of ['1C', '2C', '3B', '1I', '2H', '3I']) for (const lv of [1, 2, 3]) UNIT_BY_ID[id].types[lv].forEach((name, t) => {
+  for (let s = 0; s < 40; s++) {
+    const p = makeProblem(id, lv, t, null, [s, 91], { int: true }, null), h = p.hint, tag = `${id} LV${lv} ${name} #${s}`;
+    if (!h || !strip(h.tip)) { check(false, `${tag}：ヒントがありません`); continue; }
+    check(!/undefined|NaN|null/.test(JSON.stringify(h.qs) + h.tip + h.def), `${tag}：ヒントがこわれています`);
+    check(h.qs.every(([l, b, open]) => strip(l) && (strip(b) || strip(open || ''))), `${tag}：穴うめに名前か式がありません`);
+    // 穴に入る式は、解説の途中式に出てくるものと同じ
+    const all = p.steps.map(strip).join('／') + strip(p.a);
+    check(h.qs.every(([, b]) => all.includes(strip(b))), `${tag}：穴うめの式が解説とちがいます`);
+    // 問題文に文字の決め方がなく、考え方に x が出るときは、文字の決め方も見せる
+    if (p.wp && /[xy]/.test(strip(h.tip)) && !/[xy]/.test(strip(p.q))) check(h.need && h.def, `${tag}：文字の決め方がありません`);
+    if (/ことばの式/.test(strip(h.tip))) check(/＝/.test(strip(h.tip)), `${tag}：ことばの式がありません`);
+  }
+});
+
 /* ---------- 3b. A/B版（同じ型の並びで数だけちがう） ---------- */
 section('A/B版');
 {
