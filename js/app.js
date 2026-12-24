@@ -13,10 +13,10 @@ const LV_DESC = {
   1: '基本：数が小さく、手順の少ない問題。授業の導入や確認に。',
   2: '標準：教科書の練習問題レベル。宿題や小テストに。',
   3: '発展：分数・小数・かっこ・応用形を含む問題。',
-  L: '基本と標準：LV1 と LV2 を半分ずつ出題します。',
-  H: '標準と発展：LV2 と LV3 を半分ずつ出題します。',
-  J: '基本と発展：LV1 と LV3 を半分ずつ出題します。',
-  M: '混合：1問ごとに LV1〜3 をランダムに出題します。',
+  L: 'LV1 と LV2 を半分ずつ出します。',
+  H: 'LV2 と LV3 を半分ずつ出します。',
+  J: 'LV1 と LV3 を半分ずつ出します。',
+  M: 'LV1〜3 をまぜて出します（MIX。割合はそのつど変わります）。',
 };
 /** 計算スペース。b は基本の形（2列で1枚に10問） */
 const SPACE = { b: { h: 44.4, rows: 5 }, d: { h: 14, rows: 15, drill: true }, s: { h: 21, rows: 10 }, m: { h: 37, rows: 6 }, l: { h: 55.5, rows: 4 } };
@@ -459,7 +459,7 @@ function unitItem(u) {
       tbtn = `<button class="tbtn ${open ? 'open' : ''} ${byN || on < all || tl ? 'part' : ''}" data-act="exp" aria-expanded="${open}" title="出す問題の型${u.terms ? 'や数の個数' : ''}をしぼったり、型ごとの問題数を決めたりします">${lab}</button>`;
       const tnote = on === all ? '押した型だけにしぼります（続けて押すと、型を足せます）' : `${on}種類の型から出します`;
       const how = all > 1 ? `<div class="seg small tnsw" role="group" aria-label="問題数の決め方"><button data-act="tnoff" class="${byN ? '' : 'on'}" aria-pressed="${!byN}">均等に出す</button><button data-act="tnon" class="${byN ? 'on' : ''}" aria-pressed="${byN}">型ごとに決める</button></div>` : '';
-      const pick = byN ? `<p class="tnote">この単元は合計 <b>${n}問</b>${visibleLevels().length > 1 ? '' : '。レベルを「LV1＋2」や MIX にすると、ちがうレベルの型もまぜて決められます'}</p>${typeCounts(u)}`
+      const pick = byN ? `<p class="tnote">この単元は合計 <b>${n}問</b>${visibleLevels().length > 1 ? '' : '。レベルを2つ以上選ぶと、ちがうレベルの型もまぜて決められます'}</p>${typeCounts(u)}`
         : `<p class="tnote">${tnote}</p>${typeChips(u)}<div class="tfoot"><button class="link" data-act="tall" ${on === all ? 'disabled' : ''}>すべての型にもどす</button></div>`;
       if (open) body = `<div class="uopts">${how}${pick}${u.terms ? termChips(u) : ''}<div class="tfoot"><button class="link" data-act="exp">閉じる</button></div></div>`;
     }
@@ -503,7 +503,7 @@ function renderPanel() {
   const inView = visibleUnits().reduce((s, u) => s + (state.counts[u.id] || 0), 0);
   $('#btnClear').disabled = !total();
   $('#btnClearView').hidden = !(inView && inView < total());
-  $$('#levels button').forEach(b => b.classList.toggle('on', b.dataset.lv === String(state.level)));
+  $$('#levels button').forEach(b => { const on = visibleLevels().includes(+b.dataset.lv); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   $('#lvDesc').textContent = LV_DESC[state.level];
   $('#optInt').checked = state.intOnly;
   { const sw = $('#optInt').closest('.switch'); sw.hidden = sw.nextElementSibling.hidden = state.grade === G_ELEM; } // 小学には方程式がない
@@ -902,7 +902,10 @@ $('#quick').addEventListener('click', (e) => {
 });
 $('#levels').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  changeSettings(() => { state.level = b.dataset.lv; });
+  // 押したレベルを足す・外す。最後の1つは外さない
+  const now = visibleLevels(), l = +b.dataset.lv, next = LVS.filter(x => now.includes(x) !== (x === l));
+  if (!next.length) { toast('レベルは1つ以上選んでください'); return; }
+  changeSettings(() => { state.level = Object.keys(LV_SETS).find(k => LV_SETS[k].join() === next.join()); });
 });
 $('#optInt').addEventListener('change', (e) => changeSettings(() => { state.intOnly = e.target.checked; }));
 $('#optOrder').addEventListener('click', (e) => {
