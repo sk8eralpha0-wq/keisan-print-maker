@@ -276,6 +276,21 @@ section('作成ルールの版');
     if (!runNeg(makeProblem('A', 2, 1, null, [s, 7], { int: true, n, ver: 2 }, null).q)) v2pos++;
   }
   check(v2pos > 0, '版2の LV2「かっこなし」が以前の作り方になっていません');
+  // 版8：図形の証明に場面を追加（版7のコードには出ない）
+  const sceneOf = (id, lv, t, s, ver) => makeProblem(id, lv, t, null, [s, 7], { int: true, ver }, null).gk.split(',')[0];
+  for (const [id, lv, t, nw] of [['2E', 3, 0, 'pside'], ['2E', 2, 0, 'dart'], ['3F', 3, 0, 'sec'], ['3F', 3, 2, 'fold']]) {
+    const S7 = new Set(), S8 = new Set();
+    for (let s = 0; s < 400; s++) { S7.add(sceneOf(id, lv, t, s, 7)); S8.add(sceneOf(id, lv, t, s, 8)); }
+    // 1枚（6問）の中で同じ場面が出ない。1問を作り直しても、ほかの問題は変わらない
+    for (let sd = 1; sd <= 40; sd++) {
+      const st = { ...baseState(), level: String(lv), counts: { [id]: 6 }, types: { [id]: 1 << [1, 2].reduce((a, l) => a + (l < lv ? UNIT_BY_ID[id].types[l].length : 0), t) }, seed: sd * 977, ver: 8 }, ps = buildProblems(st);
+      check(new Set(ps.map(p => p.sc)).size === 6, `${id} LV${lv} ${UNIT_BY_ID[id].types[lv][t]}：1枚の中で同じ場面が出ます（${ps.map(p => p.sc)}）`);
+      const p2 = buildProblems({ ...st, rerolls: { 1: 1 } });
+      check(ps.every((p, i) => (i === 1 ? p.q !== p2[i].q : p.q === p2[i].q)), `${id} LV${lv}：1問の作り直しで、ほかの問題が変わります`);
+    }
+    check(!S7.has(nw), `版7の ${id} に、版8の場面「${nw}」が出ます`);
+    check(S8.has(nw) && [...S7].every(x => S8.has(x)), `版8の ${id} LV${lv} で、出ない場面があります`);
+  }
 }
 
 /* ---------- 3c. おすすめセット ---------- */

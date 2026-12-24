@@ -15,8 +15,9 @@ const MAX_TOTAL = 40;
  *    4 … 同 LV1 に型「同符号の加法」「異符号の加法」を追加（ステップ学習用。2026-12-11）
  *    5 … 計算たしかめミックスの形の型を追加（中かっこ・分数の係数・解の公式（答えに√）など。2026-12-11）
  *    6 … 計算たしかめミックス全60枚の残りの形を追加（分数と小数・代入法 x＝…・(√a＋√b)² など。2026-12-11）
- *    7 … 小学校の計算の単元（0A〜0L：整数・小数・分数の四則、計算の順序、かっこ、筆算）を追加（2026-12-11） */
-const RULE_VER = 7;
+ *    7 … 小学校の計算の単元（0A〜0L：整数・小数・分数の四則、計算の順序、かっこ、筆算）を追加（2026-12-11）
+ *    8 … 図形の証明（2E・3F）に場面を追加（合同26・相似15）。点の名前・上下の向きもふやす（2026-12-24） */
+const RULE_VER = 8;
 /* ---------- 型・条件 ---------- */
 const LVS = [1, 2, 3];
 /** 型が使えるようになった版。あとから追加した型は単元に since: { 'レベル-型番号': 版 } と書く */
@@ -177,9 +178,15 @@ function buildProblems(st, v = st.variant || 0) {
   const rr = rerollsOf(st, v);
   // B版以降は、同じ番号の A版（作り直し前）と同じ問題にならないように
   const used = new Set(v > 0 ? buildProblems({ ...st, variant: 0, rerolls: {} }, 0).map(p => p.q) : []);
+  const scenes = new Set(); // 証明の場面
   return buildSlots(st).map((s, i) => {
     const parts = v > 0 ? [st.seed, i, rr[i] || 0, v] : [st.seed, i, rr[i] || 0];
-    const p = makeProblem(s.u, s.l, s.t, s.cfg, parts, { int: st.intOnly, n: s.n, ver: st.ver || RULE_VER }, used);
+    const mk = (z) => makeProblem(s.u, s.l, s.t, s.cfg, z, { int: st.intOnly, n: s.n, ver: st.ver || RULE_VER }, used, scenes);
+    let p = mk(parts);
+    if (p.sc) { // 1問を作り直しても、ほかの問題の場面が変わらないように、作り直す前の問題の場面を記録する
+      if (rr[i]) { const p0 = mk(parts.map((x, k) => (k === 2 ? 0 : x))); if (p0.sc) scenes.add(p0.sc); p = mk(parts); }
+      else scenes.add(p.sc);
+    }
     used.add(p.q);
     // 解説の最後の行が答えと同じなら省く
     const last = p.steps && p.steps[p.steps.length - 1];
