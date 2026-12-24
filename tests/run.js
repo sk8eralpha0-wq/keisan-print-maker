@@ -22,9 +22,9 @@ const N = FULL ? 150 : 25;
 const ctx = { console };
 vm.createContext(ctx);
 const src = FILES.map(f => fs.readFileSync(path.join(ROOT, 'js', f + '.js'), 'utf8')).join('\n;\n') +
-  '\n;Object.assign(this, { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, STEPS, stepState, stepExample });';
+  '\n;Object.assign(this, { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, STEPS, stepState, stepExample, stepFromRef, CHAPTERS });';
 vm.runInContext(src, ctx, { filename: 'app-scripts.js' });
-const { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, STEPS, stepState, stepExample } = ctx;
+const { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, STEPS, stepState, stepExample, stepFromRef, CHAPTERS } = ctx;
 
 /* ---------- 結果の記録 ---------- */
 const results = [];
@@ -291,6 +291,21 @@ section('作成ルールの版');
     check(!S7.has(nw), `版7の ${id} に、版8の場面「${nw}」が出ます`);
     check(S8.has(nw) && [...S7].every(x => S8.has(x)), `版8の ${id} LV${lv} で、出ない場面があります`);
   }
+}
+
+/* ---------- 3b-2. 学ぶ順 ---------- */
+section('学ぶ順');
+{
+  const ords = UNITS.map(u => u.ord);
+  check(new Set(ords).size === UNITS.length && ords.every(x => Number.isInteger(x)), '学ぶ順のない単元、または重なりがあります');
+  for (const u of UNITS.filter(x => x.g >= 1 && x.g <= 3)) check(CHAPTERS[u.g].some(([, ids]) => ids.includes(u.id)), `${u.id} が章の一覧（中${u.g}）にありません`);
+  for (const g of [1, 2, 3]) for (const [k, ids] of CHAPTERS[g]) for (const id of ids) check(UNIT_BY_ID[id].g === g, `${k} の ${id} は中${g}の単元ではありません`);
+  const st = { ...baseState(), level: '1', order: 'G', counts: { '1D': 1, D: 1, C: 1, I: 1, '1C': 1, '2C': 1, J: 1, '0A': 1 }, seed: 5 }, run = (ver) => buildProblems({ ...st, ver }).map(p => p.u).join();
+  check(run(9) === '0A,D,C,I,1C,1D,J,2C', `版9の並びが学ぶ順ではありません：${run(9)}`);
+  check(run(8) === 'C,D,I,J,0A,1C,2C,1D', `版8の並びが変わりました：${run(8)}`);
+  // ステップ：中学は学年順。番号で書いた古いリンクは、同じトピックを指す
+  const gs = STEPS.map(T => T.g % 6); check(gs.every((g, i) => !i || gs[i - 1] <= g), 'ステップ学習が学年順ではありません');
+  for (const [ref, ver, key] of [['0.0', 6, 'j-sign'], ['3.0', 6, 'j-poly'], ['4.0', 7, 'e-order'], ['5.1', 7, 'j-sign'], ['8.0', 7, 'j-poly']]) { const r = stepFromRef(ref, ver); check(r && r.k === key, `古いステップのリンク ${ref}（版${ver}）が ${key} になりません`); }
 }
 
 /* ---------- 3c. おすすめセット ---------- */

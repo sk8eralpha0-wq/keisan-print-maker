@@ -495,6 +495,12 @@ const STEPS = [
     { name: '証明を書く 三角形の相似', tip: '等しい角を2組見つけて、「2組の角」でまとめる', level: '3', units: { '3F': { n: 6, types: ['証明を書く（三角形の相似）'] } } },
   ] },
 ];
+/** 中学は学ぶ順に並べる。T.no（上に書いた順の番号）は、手本の問題の種と古いリンクの読みかえに使うので変えない（足すときは上の一覧の最後に） */
+STEPS.forEach((T, i) => { T.no = i; });
+const STEP_ORDER = ['j-sign', 'j-lit', 'j-eq1', 'j-wp1', 'j-prop', 'j-sect', 'j-solid',
+  'j-poly', 'j-sys', 'j-wp2', 'j-lin', 'j-ang', 'j-cong',
+  'j-exp', 'j-sqrt', 'j-eq2', 'j-wp3', 'j-para', 'j-sim', 'j-simp', 'j-circ', 'j-pyth'];
+STEPS.sort((a, b) => STEP_ORDER.indexOf(a.key) - STEP_ORDER.indexOf(b.key) || a.no - b.no); // 小学（-1）が先
 
 /** ステップを設定に直す（タイトルは「正負の数 ステップ3 たし算のまとめ」） */
 function stepState(ti, si) {
@@ -512,7 +518,7 @@ function stepExample(ti, si) {
   const text = (h) => h.replace(/<[^>]+>/g, '');
   let best = null;
   for (let k = 0; k < 40; k++) {
-    const p = makeProblem(s.u, s.l, s.t, s.cfg, [4242, ti, si, k], { int: true, n: s.n, ver: RULE_VER }, null);
+    const p = makeProblem(s.u, s.l, s.t, s.cfg, [4242, STEPS[ti].no, si, k], { int: true, n: s.n, ver: RULE_VER }, null);
     const steps = (p.steps || []).filter(x => x !== p.a && x !== op('=') + p.a && !isDetailStep(x) && !((p.pf || p.wr) && /^<span class="lbl">(仮定から|よって)</.test(x))).map(x => (p.pf || p.wr ? x.replace(/ …[①-④]/, '') : x));
     const ex = { q: p.qe || p.q, steps, a: p.sa || p.a, fig: p.fig, wp: p.wp, wf: p.wf, geo: p.geo, pr: !!(p.pf || p.wr), wd: p.wd };
     if (p.wp) { // 文章題は、短い問題を手本にする
@@ -536,8 +542,8 @@ function stepFromRef(ref, ver) {
   let m = /^([a-z0-9-]+)\.(\d+)$/.exec(ref || ''), t = -1;
   if (!m) return null;
   if (/^\d+$/.test(m[1])) {
-    const jr = STEPS.map((T, i) => i).filter(i => STEPS[i].g !== G_ELEM), n = +m[1];
-    t = (ver || 0) <= 6 ? jr[n] : n < 5 ? n : jr[n - 5];
+    const old = [...STEPS].sort((a, b) => a.no - b.no), jr = old.filter(T => T.g !== G_ELEM), n = +m[1];
+    t = STEPS.indexOf((ver || 0) <= 6 ? jr[n] : n < 5 ? old[n] : jr[n - 5]);
   } else t = STEPS.findIndex(T => T.key === m[1]);
   const s = +m[2];
   return t >= 0 && STEPS[t] && STEPS[t].steps[s] ? { t, s, k: STEPS[t].key } : null;

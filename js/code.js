@@ -16,8 +16,25 @@ const MAX_TOTAL = 40;
  *    5 … 計算たしかめミックスの形の型を追加（中かっこ・分数の係数・解の公式（答えに√）など。2026-12-11）
  *    6 … 計算たしかめミックス全60枚の残りの形を追加（分数と小数・代入法 x＝…・(√a＋√b)² など。2026-12-11）
  *    7 … 小学校の計算の単元（0A〜0L：整数・小数・分数の四則、計算の順序、かっこ、筆算）を追加（2026-12-11）
- *    8 … 図形の証明（2E・3F）に場面を追加（合同26・相似15）。点の名前・上下の向きもふやす（2026-12-24） */
-const RULE_VER = 8;
+ *    8 … 図形の証明（2E・3F）に場面を追加（合同27・相似16）。点の名前・上下の向きもふやす（2026-12-24）
+ *    9 … 「単元ごとに並べる」の順を、中学校で学ぶ順（u.ord）にする。問題の作り方は版8と同じ（2026-12-24） */
+const RULE_VER = 9;
+/* ---------- 学ぶ順 ---------- */
+/** 中学の単元を、教科書の章の順に並べたもの（一覧の見出しと、プリントの並びに使う）。
+ *  u.idx は問題を作る種に使うので変えない。並べる順はここの u.ord を使う */
+const CHAPTERS = {
+  1: [['正の数・負の数', ['A', 'B', 'D', 'C', 'E']], ['文字と式', ['H', 'G']], ['方程式', ['I', 'F', '1C']],
+    ['比例と反比例', ['1A', '1B']], ['平面図形', ['1D']], ['空間図形', ['1E']]],
+  2: [['式の計算', ['J', 'K', 'L', 'M']], ['連立方程式', ['N', '2C']], ['一次関数', ['2A', '2B']], ['図形の性質と合同', ['2D', '2E']]],
+  3: [['式の展開と因数分解', ['O', 'P']], ['平方根', ['Q']], ['二次方程式', ['R', '3B']], ['関数 y＝ax²', ['3A']],
+    ['相似な図形', ['3C', '3F']], ['円', ['3D']], ['三平方の定理', ['3E']]],
+};
+/** テーマ別の練習も、習う順に（約分 → 正負の数 → 累乗 → 文字式 → 単項式 → 展開 → 平方根） */
+const THEME_ORDER = ['T', 'S', 'W', 'V', 'U', 'X', 'Z', 'Y'];
+[...UNITS.filter(u => u.g === G_ELEM).map(u => u.id), ...THEME_ORDER, ...[1, 2, 3].flatMap(g => CHAPTERS[g].flatMap(([, ids]) => ids))]
+  .forEach((id, i) => { UNIT_BY_ID[id].ord = i; });
+const byOrd = (a, b) => a.ord - b.ord;
+
 /* ---------- 型・条件 ---------- */
 const LVS = [1, 2, 3];
 /** 型が使えるようになった版。あとから追加した型は単元に since: { 'レベル-型番号': 版 } と書く */
@@ -150,7 +167,8 @@ function buildSlots(st) {
   if (st.retry) return st.retry.slice(0, MAX_TOTAL).map(x => (x.n ? { u: x.u, l: x.l, t: x.t || 0, cfg: x.cfg || null, n: x.n } : { u: x.u, l: x.l, t: x.t || 0, cfg: x.cfg || null }));
   const rng = new Rng(hashInts(st.seed, 99));
   let slots = [];
-  for (const u of UNITS) {
+  const v9 = (st.ver || RULE_VER) >= 9, no = (id) => (v9 ? UNIT_BY_ID[id].ord : UNIT_BY_ID[id].idx); // 版8までは単元を足した順
+  for (const u of v9 ? [...UNITS].sort(byOrd) : UNITS) {
     const n = st.counts[u.id] || 0;
     const bags = {}, tl = termList(st, u);
     let tbag = [];
@@ -170,7 +188,7 @@ function buildSlots(st) {
   }
   slots = slots.slice(0, MAX_TOTAL);
   if (st.order === 'S') rng.shuffle(slots);
-  else slots.sort((a, b) => UNIT_BY_ID[a.u].idx - UNIT_BY_ID[b.u].idx || a.l - b.l || a.t - b.t || (a.n || 0) - (b.n || 0));
+  else slots.sort((a, b) => no(a.u) - no(b.u) || a.l - b.l || a.t - b.t || (a.n || 0) - (b.n || 0));
   return slots;
 }
 /** v：版（0=A, 1=B, …）。B版以降は A版と同じ並び（単元・レベル・型・項の数）で、数だけを変える */

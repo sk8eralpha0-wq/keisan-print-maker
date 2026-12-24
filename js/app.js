@@ -39,7 +39,7 @@ let problems = [];
 let sets = [];
 
 function visibleUnits() {
-  const us = UNITS.filter(u => u.g === state.grade);
+  const us = UNITS.filter(u => u.g === state.grade).sort(byOrd);
   if (state.grade !== G_ELEM) return us;
   const groups = state.ugroup ? ELEM_GROUPS.filter(([k]) => k === state.ugroup) : ELEM_GROUPS;
   return groups.flatMap(([, ids]) => ids.map(id => UNIT_BY_ID[id]));
@@ -470,10 +470,12 @@ function renderPanel() {
   }
   if (elem && !state.ugroup) {
     $('#units').innerHTML = ELEM_GROUPS.map(([k, ids]) => `<li class="ugroup">${k}</li>` + ids.map(id => unitItem(UNIT_BY_ID[id])).join('')).join('');
+  } else if (CHAPTERS[state.grade]) { // 中学は、教科書の章の順に見出しをつける
+    $('#units').innerHTML = CHAPTERS[state.grade].map(([k, ids]) => `<li class="ugroup">${k}</li>` + ids.map(id => unitItem(UNIT_BY_ID[id])).join('')).join('');
   } else $('#units').innerHTML = visibleUnits().map(unitItem).join('');
   $('#total').textContent = total();
   // 選んでいる単元の一覧（学年をまたいでも、ここで全体が見える）
-  const chosen = UNITS.filter(u => state.counts[u.id] > 0).sort((a, b) => ((a.g % G_ELEM) - (b.g % G_ELEM)) || (a.idx - b.idx));
+  const chosen = UNITS.filter(u => state.counts[u.id] > 0).sort(byOrd);
   $('#selList').hidden = !chosen.length;
   $('#selList').innerHTML = chosen.map(u => `<span class="sel"><button class="sname" data-su="${u.id}" title="この単元を一覧で表示します"><i>${u.g ? gradeName(u.g) : 'テーマ'}</i>${esc(u.name)}</button><b>${state.counts[u.id]}問</b><button class="x" data-sx="${u.id}" aria-label="${esc(u.name)}の選択を解除">×</button></span>`).join('');
   // 解除ボタン：何も選んでいないときは押せない。ほかの学年などにも選択があるときだけ「表示中だけ解除」を出す
@@ -705,7 +707,7 @@ function openLog() {
   let html;
   if (!rows.length) html = '<p class="hint">まだ記録がありません。「画面で解く」で答えを判定すると、単元・型ごとの正答率がここにたまります。</p>';
   else {
-    const byUnit = UNITS.map(u => ({ u, list: rows.filter(r => r.u === u.id).sort((a, b) => a.l - b.l || a.t - b.t) })).filter(g => g.list.length);
+    const byUnit = [...UNITS].sort(byOrd).map(u => ({ u, list: rows.filter(r => r.u === u.id).sort((a, b) => a.l - b.l || a.t - b.t) })).filter(g => g.list.length);
     html = `<p class="log-sum">これまでに <b>${total}</b> 問を判定、正解 <b>${ok}</b> 問（${Math.round(ok / total * 100)}%）</p>
       <h4>苦手な型 <small>最近${HIST}回の正答率が80%未満</small></h4>
       ${weak.length ? `<ul class="log-list">${weak.slice(0, 8).map(r => `<li><span class="lname">${esc(r.label)}</span>${rateBar(r)}</li>`).join('')}</ul>`
@@ -724,7 +726,7 @@ $('#logWeak').addEventListener('click', () => {
   const weak = weakRows().slice(0, 8); if (!weak.length) return;
   const N = Math.min(20, Math.max(weak.length * 2, 10)), list = [];
   for (let k = 0; list.length < N; k++) { const r = weak[k % weak.length]; list.push({ u: r.u, l: r.l, t: r.t, cfg: r.unit.drill ? (r.e.cfg || drillDefaults(r.unit)) : null }); }
-  list.sort((a, b) => UNIT_BY_ID[a.u].idx - UNIT_BY_ID[b.u].idx || a.l - b.l || a.t - b.t);
+  list.sort((a, b) => UNIT_BY_ID[a.u].ord - UNIT_BY_ID[b.u].ord || a.l - b.l || a.t - b.t);
   state.retry = list; state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0; state.rerolls = {};
   state.title = '苦手克服プリント'; state.view = 'p';
   $('#dlgLog').close();
