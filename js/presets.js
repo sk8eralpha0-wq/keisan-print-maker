@@ -16,11 +16,14 @@ const PRESETS = [
   { g: G_ELEM, name: '図形の角度と面積', level: '1', units: { '0V': 10, '0W': 10 } },
   { g: G_ELEM, name: '面積・円・体積のまとめ', level: '2', units: { '0W': 8, '0X': 6, '0Y': 6 } },
   // 中1（学ぶ順。まとめは最後）
+  { g: 1, name: '数の大小と絶対値', level: 'M', units: { '1F': 20 } },
   { g: 1, name: '正負の数 加法・減法 小テスト', title: '正負の数の加法・減法 小テスト', level: '1', units: { A: 10 } },
   { g: 1, name: 'かっこのない加減（−5＋2 の形）', title: '正負の数の加法・減法', level: '1', units: { A: { n: 20, types: ['かっこなし'], terms: [2, 3, 4] } } },
   { g: 1, name: '正負の数 乗法・除法', level: '2', units: { B: 10 } },
   { g: 1, name: '累乗をふくむ計算', level: '2', units: { W: 10 } },
   { g: 1, name: '正負の数 四則 総まとめ', level: 'M', units: { A: 5, B: 5, C: 5, D: 5 } },
+  { g: 1, name: '文字を使った式の表し方', level: 'M', units: { '1G': { n: 20, types: ['×をはぶく', '累乗で表す', '÷を分数で表す', '×と÷のまじった式', '＋−のまじった式', '( )のある式'] } } },
+  { g: 1, name: '数量を式で表す（代金・速さ・割合・等式・不等式）', title: '数量を式で表す', level: '3', units: { '1G': 12 } },
   { g: 1, name: '文字式の計算', level: '2', units: { G: 10 } },
   { g: 1, name: '一次方程式 基本', level: '1', units: { I: 10 } },
   { g: 1, name: '一次方程式 テスト対策', level: 'M', units: { I: 15, F: 5 } },
@@ -53,6 +56,7 @@ const PRESETS = [
   // 中3
   { g: 3, name: '展開・因数分解の公式', level: '2', units: { Z: 20 } },
   { g: 3, name: '因数分解 テスト対策', level: 'M', units: { P: 20 } },
+  { g: 3, name: '平方根の意味', level: 'M', units: { '3G': 20 } },
   { g: 3, name: '平方根の計算', level: '2', units: { Q: 10, Y: 10 } },
   { g: 3, name: '二次方程式 基本', level: '1', units: { R: 10 } },
   { g: 3, name: '二次方程式の文章題 テスト対策', level: 'M', units: { '3B': 20 } },

@@ -725,3 +725,18 @@ body.view-e:not(.is-empty) .exp-only { display: inline-flex !important; }
 .sb-pr .sbf { width: 27mm; }
 .prob.hasf.hasm.haswd .pbody { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); } .prob.hasf.hasm.haswd .wfig { grid-column: 1; grid-row: 3; height: min(100%, 25mm); }
 .ew .ewf.ewd { width: 74mm; } .sb-wd .sbf { width: 62mm; }
+
+/* ---------- 数直線（数の大小と絶対値） ---------- */
+.nline { display: block; width: 100%; max-width: 78mm; height: auto; overflow: visible; }
+.nline .nx { stroke: #111; stroke-width: .8; fill: none; }
+.nline .n0 { stroke-width: 1.5; }
+.nline .nh, .nline .np { fill: #111; }
+.nline text { font-family: var(--math); fill: #111; }
+.nline .nt { font-size: 9px; }
+.nline .nn { font-size: 10px; font-weight: 700; }
+.ew .em .nline { max-width: 66mm; }
+.sb-ex > span > .nline, .sb-ex > .nline { width: 62mm; }
+.unit .ex .nline { width: 150px; max-width: 100%; }
+/* 不等号を手で書きこめる大きさのわく（中の文字は、読み上げと検算のために残す） */
+.bbx { display: inline-block; width: 8mm; height: 7mm; border: .25mm solid #111; border-radius: .6mm; vertical-align: middle; color: transparent; overflow: hidden; margin: 0 1mm; }
+.unit .ex .bbx { width: 1em; height: 1em; } .ew .bbx, .sb-ex .bbx { width: 5mm; height: 4.4mm; }

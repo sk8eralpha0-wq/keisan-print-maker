@@ -11,7 +11,7 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
-const FILES = ['math', 'expr', 'units', 'drills', 'elem', 'elem2', 'graph', 'wordfig', 'word', 'geomfig', 'geom', 'proof', 'grade', 'code', 'presets', 'steps'];
+const FILES = ['math', 'expr', 'units', 'drills', 'elem', 'elem2', 'graph', 'wordfig', 'word', 'geomfig', 'geom', 'proof', 'basic', 'grade', 'code', 'presets', 'steps'];
 const args = process.argv.slice(2);
 const FULL = args.includes('--full');
 const UPDATE = args.includes('--update');
@@ -22,9 +22,9 @@ const N = FULL ? 150 : 25;
 const ctx = { console };
 vm.createContext(ctx);
 const src = FILES.map(f => fs.readFileSync(path.join(ROOT, 'js', f + '.js'), 'utf8')).join('\n;\n') +
-  '\n;Object.assign(this, { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, STEPS, stepState, stepExample, stepFromRef, CHAPTERS });';
+  '\n;Object.assign(this, { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput });';
 vm.runInContext(src, ctx, { filename: 'app-scripts.js' });
-const { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, STEPS, stepState, stepExample, stepFromRef, CHAPTERS } = ctx;
+const { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput } = ctx;
 
 /* ---------- 結果の記録 ---------- */
 const results = [];
@@ -136,6 +136,15 @@ const CASES = [
   // 証明：辺や角は、文字の順が逆でもよい。「がそれぞれ等しい」は省いてもよい
   ['∠CBA，共通，3組の辺', '∠ABC、共通、3組の辺', 'pf', 'ok'], ['AC，共通', 'CA、共通', 'pf', 'ok'], ['∠ABC，共通', '∠BAC、共通', 'pf', 'ng'], ['AC，共通', 'AC', 'pf', 'ng'],
   ['3組の辺がそれぞれ等しい', '3組の辺', 'pf', 'ok'], ['2組の辺とその間の角がそれぞれ等しい', '1組の辺とその両端の角', 'pf', 'ng'],
+  // 大小・文字式の書き方・数量の関係
+  ['＜', '<', 'ineq', 'ok'], ['＜', '＜', 'ineq', 'ok'], ['＜', '＞', 'ineq', 'ng'], ['＜', '≦', 'ineq', 'ng'],
+  ['−5＜−2＜3', '-5<-2<3', 'order', 'ok'], ['−5＜−2＜3', '3＞−2＞−5', 'order', 'ok'], ['−5＜−2＜3', '-2<-5<3', 'order', 'ng'], ['−5＜−2＜3', '-5,-2,3', 'order', 'close'], ['−5＜−2＜3', '-5<-2>3', 'order', 'ng'], ['3＜√(10)＜4', '3<√10<√16', 'order', 'ok'],
+  ['−2,−1,0,1,2', '2,1,0,-1,-2', 'set', 'ok'], ['−2,−1,0,1,2', '-2,-1,1,2', 'set', 'ng'], ['±7', '7,-7', 'num', 'ok'], ['±7', '+7と-7', 'num', 'ng'], ['±7', '7', 'num', 'ng'],
+  ['3a', '3a', 'lit', 'ok'], ['3a', 'a3', 'lit', 'close'], ['3a', '3×a', 'lit', 'close'], ['−a', '-1a', 'lit', 'close'], ['−a', '-a', 'lit', 'ok'], ['7a^(2)x', '7aax', 'lit', 'close'], ['7a^(2)x', '7a²x', 'lit', 'ok'], ['(a)/(4)', '1/4a', 'lit', 'ok'], ['(a)/(4)', '4/a', 'lit', 'ng'], ['3(a+b)', '(a+b)3', 'lit', 'close'],
+  ['3×a×b', '3×a×b', 'sym', 'ok'], ['3×a×b', '3ab', 'sym', 'close'], ['b×b', 'b²', 'sym', 'close'], ['a÷5', 'a÷5', 'sym', 'ok'],
+  ['500−3a', '(500-3a)円', 'u-lit', 'ok'], ['500−3a', '500-3a円', 'u-lit', 'ok'], ['(x)/(4)', '時速x/4km', 'u-lit', 'ok'], ['6a', '6a km', 'u-lit', 'ok'], ['−3', '-3℃', 'u-num', 'ok'], ['3', '+3kg', 'u-num', 'ok'], ['−3', '+3℃', 'u-num', 'ng'], ['ab', 'ab cm²', 'u-lit', 'ok'],
+  ['3x+5≧20', '3x+5≧20', 'rel', 'ok'], ['3x+5≧20', '20≦3x+5', 'rel', 'ok'], ['3x+5≧20', '3x+5>=20', 'rel', 'ok'], ['3x+5≧20', '3x+5>20', 'rel', 'close'], ['3x+5≧20', '3x+5≦20', 'rel', 'close'], ['3x+5≧20', '3x≧15', 'rel', 'ok'], ['3x+5≧20', '5x+3≧20', 'rel', 'ng'], ['3a+5=b', 'b=3a+5', 'rel', 'ok'], ['3a+5=b', 'b-3a=5', 'rel', 'ok'], ['3a+5=b', '3a+5', 'rel', 'ng'], ['3a+5=b', '3b+5=a', 'rel', 'ng'],
+  ['イ，エ', 'イ、エ', 'kana', 'ok'], ['イ，エ', 'エイ', 'kana', 'ok'], ['イ，エ', 'イ', 'kana', 'ng'], ['イ，エ', 'ア、イ、エ', 'kana', 'ng'],
   ['3次式', '3', 'degree', 'ok'], ['3次式', '3次式', 'degree', 'ok'], ['3次式', '2', 'degree', 'ng'],
 ];
 for (const [exp, inp, form, want] of CASES) {
@@ -291,6 +300,43 @@ section('作成ルールの版');
     check(!S7.has(nw), `版7の ${id} に、版8の場面「${nw}」が出ます`);
     check(S8.has(nw) && [...S7].every(x => S8.has(x)), `版8の ${id} LV${lv} で、出ない場面があります`);
   }
+}
+
+/* ---------- 3b-1. 数の大小・文字式の表し方・平方根の意味：問題の文から答えを計算し直す ---------- */
+section('基礎3単元の検算');
+{
+  // 表示（HTML）を、計算できる式にもどす
+  const unfr = (h) => { let p; h = String(h).replace(/<i>|<\/i>|<span class="(op|gja|wq|nw|bbx)">/g, m => (m.startsWith('<span') ? '\u0001' : '')); do { p = h; h = h.replace(/\u0001([^<\u0001]*)<\/span>/g, '$1').replace(/<sup>([^<]*)<\/sup>/g, '^($1)').replace(/<span class="fr"><span>([^<\u0001]*)<\/span><span>([^<\u0001]*)<\/span><\/span>/g, '($1)/($2)').replace(/<span class="sq"><span class="sqs">√<\/span><span class="sqr">([^<\u0001]*)<\/span><\/span>/g, '√($1)'); } while (h !== p); return h; };
+  const val = (s, env = {}) => evalAll(parseExpr(tokenize(normInput(s))), env)[0], near = (a, b) => Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(a));
+  const list = (s) => normInput(s).split(',').map(x => val(x)), so = (l) => [...l].sort((a, b) => a - b).join();
+  const V = 'abcmnxyz'.split('').map((k, i) => [k, 1.3 + i * 0.7]), env = Object.fromEntries(V);
+  const T = {
+    '1F1-2': (q, a) => near(Math.abs(val(q)), val(a)), '1F2-3': (q, a) => { const [x, y] = q.split('，').map(z => val(z)); return near(val(a), Math.abs(x) > Math.abs(y) ? x : y); },
+    '1F2-1': (q, a) => { const x = val(q.match(/絶対値が (.+?) になる/)[1]); return a === '±' + unfr(a.slice(1)) && near(val(a.slice(1)), x); },
+    '1F3-1': (q, a) => { const m = q.match(/絶対値が (.+?) (以下の|より小さい)/), x = val(m[1]), l = []; for (let i = -9; i <= 9; i++) if (m[2] === '以下の' ? Math.abs(i) <= x : Math.abs(i) < x) l.push(i); return so(l) === so(list(a)); },
+    '1F3-3': (q, a) => { const m = q.match(/^(.+?) と (.+?) の間/), l = []; for (let i = -9; i <= 9; i++) if (i > val(m[1]) && i < val(m[2])) l.push(i); return so(l) === so(list(a)); },
+    '3G1-2': (q, a) => near(val(q), val(a)), '3G2-1': (q, a) => near(val(q), val(a)),
+    '3G3-0': (q, a) => { const x = val(q.match(/^(.+?) は、/)[1]); return list(a).join() === [Math.floor(x), Math.floor(x) + 1].join(); },
+    '3G3-1': (q, a) => { const [l, , h] = q.replace(/ に.*/, '').split('＜'), w = []; for (let i = 1; i < 99; i++) if (Math.sqrt(i) > val(l) + 1e-9 && Math.sqrt(i) < val(h) - 1e-9) w.push(i); return so(w) === so(list(a)); },
+    '3G3-3': (q, a) => { const it = [...q.matchAll(/([ア-エ])\s(.+?)(?=　|$)/g)]; return it.length === 4 && it.filter(([, , x]) => { if (/π/.test(x)) return true; const m = x.match(/√\((\d+)\)/); return m && !Number.isInteger(Math.sqrt(+m[1])); }).map(x => x[1]).join('，') === a; },
+    '3G3-4': (q, a) => { const N = +q.match(/√\((\d+)n\)/)[1]; let n = 1; while (!Number.isInteger(Math.sqrt(N * n))) n++; return n === +a; },
+  };
+  for (const id of ['1F', '1G', '3G']) for (const lv of [1, 2, 3]) UNIT_BY_ID[id].types[lv].forEach((name, t) => {
+    const seen = new Set();
+    for (let s = 0; s < 150; s++) {
+      const p = makeProblem(id, lv, t, null, [s, 88], { int: true }, null), q = unfr(p.q), a = p.at, tag = `${id} LV${lv} ${name}：${q} ⇒ ${a}`;
+      seen.add(p.q);
+      if (p.form === 'ineq') { const [x, y] = q.split(' □ '); check(!near(val(x), val(y)) && (val(x) < val(y) ? '＜' : '＞') === a, tag); }
+      else if (p.form === 'order') { const w = a.split('＜').map(x => val(x)); check(w.every((x, i) => !i || w[i - 1] < x) && so(w) === so(list(q)), tag); }
+      else if (p.nl) { // 図の点の位置と答えをくらべる（0 の目もりは太い線）
+        const zero = +p.q.match(/n0" d="M([\d.]+)/)[1], w = 184 / (lv === 1 ? 14 : 8), xs = [...p.q.matchAll(/cx="([\d.]+)"/g)].map(m => (m[1] - zero) / w), an = a.split('，').map(x => val(x.slice(2)));
+        check(xs.length === 2 && xs.every((x, i) => Math.abs(x - an[i]) < 0.01), tag);
+      } else if (id === '1G' && lv < 3) check(near(val(q, env), val(a, env)) && (lv === 2 && t === 3 ? !/[a-z]\(|\d[a-z]|\^/.test(a) : !/[×÷]/.test(a)), tag);
+      else if (id === '3G' && ((lv === 1 && t < 2) || (lv === 2 && t === 0))) check(a[0] === '±' && near(val(a.slice(1)) ** 2, val(q)), tag);
+      else if (T[`${id}${lv}-${t}`]) check(T[`${id}${lv}-${t}`](q, a), tag);
+    }
+    check(seen.size >= (id === '3G' && ((lv === 1 && t === 0) || (lv === 3 && t === 1)) ? 15 : 20), `${id} LV${lv} ${name}：ちがう問題が ${seen.size}通りしかありません`);
+  });
 }
 
 /* ---------- 3b-2. 学ぶ順 ---------- */

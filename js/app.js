@@ -140,7 +140,7 @@ function spaceFor(problems) {
   if (key === 'b' && hsd) key = 'l';
   // グラフのある問題は、図の大きさがいるので「基本」（1枚10問）より せまくしない
   const gfig = problems.some(p => p.fig !== undefined);
-  const wp = problems.some(p => p.wp || p.geo); // 文章題・図形も、図と式を書く場所がいる
+  const wp = problems.some(p => p.wp || p.geo || p.nl); // 文章題・図形も、図と式を書く場所がいる
   if ((gfig || wp) && ['d', 's', 'm'].includes(key)) key = 'b';
   const sp = { ...SPACE[key], key, hsd, gfig, wp, auto: state.space === 'a' };
   // 証明は、□に手で書ける大きさと、8行ほど書く場所がいるので、1枚6問（3段）にする
@@ -519,7 +519,7 @@ function savePractice() {
   savePTimer = setTimeout(() => { try { localStorage.setItem(PKEY, JSON.stringify(practice)); } catch (e) { /* ignore */ } }, 200);
 }
 let lastInput = null;
-const KEYS = [['x', 'x'], ['y', 'y'], ['a', 'a'], ['b', 'b'], ['²', '^2'], ['^', '^'], ['√', '√'], ['/', '/'], ['±', '±'], ['(', '('], [')', ')'], [',', ', '], ['=', '='], ['−', '-']];
+const KEYS = [['x', 'x'], ['y', 'y'], ['a', 'a'], ['b', 'b'], ['²', '^2'], ['^', '^'], ['√', '√'], ['/', '/'], ['±', '±'], ['(', '('], [')', ')'], [',', ', '], ['=', '='], ['−', '-'], ['＜', '<'], ['＞', '>'], ['≦', '≦'], ['≧', '≧'], ['ア', 'ア'], ['イ', 'イ'], ['ウ', 'ウ'], ['エ', 'エ']];
 function renderPractice() {
   const cards = problems.map((p, i) => {
     const val = practice.inputs[i] || '';
@@ -549,7 +549,7 @@ function renderPractice() {
         </div>
       </div>
       <ol class="pr-list">${cards}</ol>
-      <div class="keypad" role="toolbar" aria-label="入力補助">${KEYS.map(([l, v]) => `<button data-key="${esc(v)}" tabindex="-1">${l}</button>`).join('')}<button data-key="BS" tabindex="-1" aria-label="1文字消す">⌫</button></div>
+      <div class="keypad" role="toolbar" aria-label="入力補助">${KEYS.filter(([l]) => (/[＜＞]/.test(l) ? problems.some(p => /^(ineq|order|rel)$/.test(p.form)) : /[≦≧]/.test(l) ? problems.some(p => p.form === 'rel') : /[ア-エ]/.test(l) ? problems.some(p => p.form === 'kana') : true)).map(([l, v]) => `<button data-key="${esc(v)}" tabindex="-1">${l}</button>`).join('')}<button data-key="BS" tabindex="-1" aria-label="1文字消す">⌫</button></div>
     </div>`;
 }
 function prevHTML(val) {

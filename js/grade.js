@@ -20,6 +20,22 @@ function normInput(s) {
 /** 答えのうしろの単位（cm・cm²・cm³・°・度・角形）をとる */
 const noUnit = (s) => s.replace(/(?:cm(?:\^?[23])?|°|度|角形)$/, '');
 
+/** 数量を表す式・符号つきの量の単位をとる（文字式の文字とまぎれないものだけ） */
+const wordUnit = (s) => s.replace(/^(時速|分速|秒速)/, '').replace(/(円|人|個|こ|本|枚|冊|点|時間|分|秒|℃|°C|度|km|kg|cm(?:\^?[23])?|m)$/, '').replace(/^\((.+)\)$/, (m, x) => (/^[^()]*(\([^()]*\)[^()]*)*$/.test(x) ? x : m));
+/** 不等号・等号の書き方をそろえる */
+const normRel = (s) => s.replace(/≤|<=|=</g, '≦').replace(/≥|>=|=>/g, '≧');
+/** 関係を表す式「3x+5≧20」→ [記号, いくつかの値での（左辺−右辺）] */
+function parseRel(s, names) {
+  const m = normRel(s).match(/^([^<>≦≧=]+)([<>≦≧=])([^<>≦≧=]+)$/);
+  if (!m) return null;
+  try {
+    const [L, R] = [m[1], m[3]].map(x => parseExpr(tokenize(x))), vs = [...varsIn(R, varsIn(L))].sort();
+    if (names && vs.join() !== names.join()) return null;
+    const v = [[1.3, 2.1], [2.7, 0.6], [4.9, 3.4], [0.4, 5.2]].map(e => { const env = Object.fromEntries(vs.map((k, i) => [k, e[i % 2] + i])); return evalAll(L, env)[0] - evalAll(R, env)[0]; });
+    return v.every(Number.isFinite) ? { s: m[2], v, vs } : null;
+  } catch (e) { return null; }
+}
+
 /* ---------- 字句・構文解析 ---------- */
 function tokenize(s) {
   const out = []; let i = 0;
@@ -184,6 +200,18 @@ function isNumLiteral(n) {
 function checkForm(form, expAst, stuAst) {
   switch (form) {
     case 'num': case 'frac': return isNumLiteral(stuAst);
+    case 'lit': { // ×、÷ を使わない書き方
+      const nz = (n) => { n = unpar(n); return n.t === 'neg' ? nz(n.a) : n; };
+      if (has(stuAst, x => x.t === 'mul' && !x.imp)) return { ok: false, msg: '× の記号をはぶいて書きましょう。' };
+      if (has(stuAst, x => x.t === 'mul' && nz(x.b).t === 'num')) return { ok: false, msg: '数は文字の前に書きましょう。' };
+      if (has(stuAst, x => x.t === 'mul' && nz(x.a).t === 'num' && +nz(x.a).v === 1)) return { ok: false, msg: '1 ははぶいて書きましょう（1a は a、−1a は −a）。' };
+      if (has(stuAst, x => x.t === 'mul' && (() => { const l = factorsOf(x).map(unpar).map(y => (y.t === 'pow' ? unpar(y.a) : y)).filter(y => y.t === 'var').map(y => y.v); return new Set(l).size < l.length; })())) return { ok: false, msg: '同じ文字の積は、累乗で書きましょう（a×a は a²）。' };
+      return { ok: true };
+    }
+    case 'sym': // ×、÷ を使った書き方
+      if (has(stuAst, x => x.t === 'pow')) return { ok: false, msg: '累乗は、同じ文字をかける式で書きましょう（a² は a×a）。' };
+      if (has(stuAst, x => x.t === 'mul' && x.imp)) return { ok: false, msg: 'はぶかれている × を書きましょう。' };
+      return { ok: true };
     case 'elem': {
       // 小学校：仮分数でも帯分数（2と1/3）でもよい
       const lit = isNumLiteral(stuAst);
@@ -309,6 +337,32 @@ function gradeAnswer(expected, input, form, ctx) {
     if (a.join() === b.join()) return { ok: true };
     return { ok: false, msg: b.length < a.length ? '答えが足りません。順に「、」で区切って書きましょう。' : '図に印をつけて、対応する辺や角を確かめましょう。' };
   }
+  if (/^u-/.test(form)) return gradeAnswer(wordUnit(exp), wordUnit(raw), form.slice(2), ctx); // 単位はつけてもつけなくてもよい
+  if (form === 'ineq') {
+    if (!/^[<>]$/.test(raw)) return { ok: false, msg: '不等号 ＜ か ＞ で答えましょう。' };
+    return raw === exp ? { ok: true } : { ok: false, msg: '不等号の向きが逆です。負の数は、絶対値が大きいほど小さくなります。' };
+  }
+  if (form === 'order') {
+    // 大小の並び「-5<-2<3」。大きい順に ＞ で書いてもよい
+    const pr = (x) => { const g = x.includes('>'); if (g && x.includes('<')) return null; const l = x.split(/[<>,]/); try { const v = l.map(k => evalAll(parseExpr(tokenize(k)), {})[0]); return { v: g ? v.reverse() : v, c: x.includes(',') }; } catch (e) { return null; } };
+    const a = pr(exp), b = pr(raw), eq = (p, q) => p.length === q.length && p.every((v, i) => Math.abs(v - q[i]) < 1e-9), so = (l) => [...l].sort((x, y) => x - y);
+    if (!b || b.v.length < 2) return { ok: false, msg: '「-5<-2<3」のように、不等号の向きをそろえて書きましょう。' };
+    if (eq(a.v, b.v)) return b.c ? { ok: false, close: true, msg: '順番は合っています。不等号を使って書きましょう。' } : { ok: true };
+    return { ok: false, msg: eq(a.v, so(b.v)) ? '順番がちがいます。負の数は、絶対値が大きいほど小さくなります。' : '問題の数をすべて、1回ずつ使って書きましょう。' };
+  }
+  if (form === 'rel') {
+    const a = parseRel(exp), b = parseRel(raw, a.vs), FL = { '<': '>', '>': '<', '≦': '≧', '≧': '≦', '=': '=' };
+    if (!b) return { ok: false, msg: `問題の文字を使って、${a.s === '=' ? '＝' : '不等号'} のある式を書きましょう。` };
+    const i = a.v.findIndex(v => Math.abs(v) > 1e-9), k = b.v[i] / a.v[i];
+    if (!(Math.abs(k) > 1e-9) || !a.v.every((v, j) => Math.abs(b.v[j] - k * v) <= 1e-7 * Math.max(1, Math.abs(b.v[j])))) return { ok: false, msg: '左と右の式が、問題の数量に合っているか確かめましょう。' };
+    if ((k > 0 ? b.s : FL[b.s]) === a.s) return { ok: true };
+    return { ok: false, close: true, msg: a.s === '=' ? '等しい関係なので ＝ を使いましょう。' : '式は合っています。不等号の向きと、その数をふくむか（以上・以下／より大きい・未満）を確かめましょう。' };
+  }
+  if (form === 'kana') {
+    const ks = (x) => [...new Set(x.match(/[ア-エ]/g) || [])].sort().join(), a = ks(exp), b = ks(raw);
+    if (!b) return { ok: false, msg: '「ア、ウ」のように、記号で答えましょう。' };
+    return a === b ? { ok: true } : { ok: false, msg: b.length < a.length ? '無理数がまだあります。' : '分数で表せる数がまじっています。√ をはずせるかも確かめましょう。' };
+  }
   if (form === 'raw') {
     const pairs = (s) => [...s.matchAll(/(\d+)\/\(?(\d+)/g)].map(m => m[1] + '/' + m[2]).join(',');
     const a = pairs(exp.replace(/[()]/g, '')), b = pairs(raw.replace(/[()]/g, ''));
@@ -365,7 +419,7 @@ function gradeAnswer(expected, input, form, ctx) {
     // 数の並び「1, 2, 3, 6」（set は順番を問わない）
     const ls = (x) => x.split(',').filter(Boolean);
     const a = ls(exp), b = ls(raw);
-    if (!b.every(x => /^\d+$/.test(x))) return { ok: false, msg: '「1, 2, 3」のように、数を「、」で区切って書きましょう。' };
+    if (!b.every(x => /^[+-]?\d+$/.test(x))) return { ok: false, msg: '「1, 2, 3」のように、数を「、」で区切って書きましょう。' };
     const A = form === 'set' ? [...a].sort((x, y) => x - y) : a, B = form === 'set' ? [...b].sort((x, y) => x - y) : b;
     if (A.length === B.length && A.every((x, i) => +x === +B[i])) return { ok: true };
     if (B.length < A.length) return { ok: false, msg: '足りない数があります。' };
@@ -478,6 +532,11 @@ const esc0 = (s) => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;
 function previewAnswer(input) {
   const raw = noUnit(normInput(input));
   if (!raw) return null;
+  if (/[<>≦≧≤≥]/.test(raw) || (/^[^=,]*[^=,a-zA-Z][^=,]*=[^=,]+$|^[^=,]+=[^=,]*[a-zA-Z][^=,]*$/.test(raw) && parseRel(raw))) { // 不等号のある答え・等式
+    const h = normRel(raw).split(/([<>≦≧=])/).map(x => { if (/^[<>≦≧=]$/.test(x)) return op({ '<': '＜', '>': '＞' }[x] || x); if (!x) return ''; try { return astToHTML(parseExpr(tokenize(x))); } catch (e) { return null; } });
+    return h.includes(null) ? { err: '式を読み取れません' } : { html: h.join('') };
+  }
+  if (/^[ア-エ,]+$/.test(raw)) return { html: raw.replace(/,/g, '，') };
   if (/[∠△組は≡∽∥⊥辺]|[A-Z]{2}/.test(raw)) return { html: esc0(raw).replace(/,/g, '、') };
   if (/[万億兆:]/.test(raw)) return { html: esc0(raw).replace(/:/g, '：') };
   if (/あまり|余り/.test(raw)) return { html: esc0(raw).replace(/(あまり|余り)/, ' あまり ') };
@@ -487,6 +546,7 @@ function previewAnswer(input) {
     return { html: parts.join('，　') };
   } catch (e) {
     if (parseEqs(raw)) return { html: raw.split(',').filter(Boolean).map(q => q.split('=').map(x => astToHTML(parseExpr(tokenize(x)))).join(op('='))).join('，　') };
+    const w = wordUnit(raw); if (w !== raw && w) { const r = previewAnswer(w); if (r && r.html) return { html: r.html + ' <small>' + esc0(raw.slice(raw.lastIndexOf(w) + w.length)) + '</small>' }; }
     return { err: e.message };
   }
 }
