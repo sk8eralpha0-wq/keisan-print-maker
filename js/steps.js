@@ -628,10 +628,40 @@ const STEPS = [
     { name: '図形の重なり', tip: '重なる部分の形を見つけて、辺の長さを x で表す', level: '3', units: { '3I': { n: 10, types: ['図形の重なり'] } } },
     { name: '段階的に変わる料金', tip: 'こえた時間が何回分かを数える。はしたは切り上げ', level: '3', units: { '3I': { n: 10, types: ['段階的に変わる料金'] } } },
   ] },
+  { g: 1, key: 'j-draw', topic: '作図', steps: [
+    { name: '垂直二等分線', tip: '両はしから等しい半径の円をかき、2つの交点を結ぶ', level: '1', units: { '1J': { n: 6, types: ['垂直二等分線'] } } },
+    { name: '角の二等分線', tip: 'まず頂点から円をかいて、2辺に印をつける', level: '1', units: { '1J': { n: 6, types: ['角の二等分線'] } } },
+    { name: '垂線（直線上の点から）', tip: '点の左右に同じ長さをとると、垂直二等分線と同じになる', level: '1', units: { '1J': { n: 6, types: ['垂線（直線上の点から）'] } } },
+    { name: '垂線（直線外の点から）', tip: '点から円をかいて、直線との交点を2つとる', level: '1', units: { '1J': { n: 6, types: ['垂線（直線外の点から）'] } } },
+    { name: '線分の中点', tip: '中点は、垂直二等分線でさがす', level: '2', units: { '1J': { n: 6, types: ['線分の中点'] } } },
+    { name: '2点から等しい距離の点', tip: '2点から等しい距離 → 垂直二等分線', level: '2', units: { '1J': { n: 6, types: ['2点から等しい距離の点'] } } },
+    { name: '2辺から等しい距離の点', tip: '2辺から等しい距離 → 角の二等分線', level: '2', units: { '1J': { n: 6, types: ['2辺から等しい距離の点'] } } },
+    { name: '三角形の高さ', tip: '高さは、頂点から底辺への垂線', level: '2', units: { '1J': { n: 6, types: ['三角形の高さ'] } } },
+    { name: '円の接線', tip: '接線は、半径に垂直', level: '2', units: { '1J': { n: 6, types: ['円の接線'] } } },
+    { name: '円の中心', tip: '円周上の点は、中心から等しい距離', level: '3', units: { '1J': { n: 6, types: ['円の中心'] } } },
+    { name: '折り目の線', tip: '折って重なる2点の垂直二等分線', level: '3', units: { '1J': { n: 6, types: ['折り目の線'] } } },
+    { name: '2つの条件に合う点', tip: '条件を1つずつ線にして、交点をさがす', level: '3', units: { '1J': { n: 6, types: ['2つの条件に合う点'] } } },
+    { name: '60°・30°・45°の角', tip: '正三角形で 60°、垂線で 90°をつくり、半分にする', level: '3', units: { '1J': { n: 6, types: ['60°・30°・45°の角'] } } },
+    { name: 'いちばん短い道すじ', tip: '直線について対称な点をとって、まっすぐ結ぶ', level: '3', units: { '1J': { n: 6, types: ['いちばん短い道すじ'] } } },
+  ] },
+  { g: 1, key: 'j-proj', topic: '投影図・回転体', steps: [
+    { name: '立体の名前', tip: '立面図で柱か錐か、平面図で底面の形がわかる', level: '1', units: { '1K': { n: 10, types: ['立体の名前'] } } },
+    { name: '投影図を選ぶ', tip: '上が立面図（正面）、下が平面図（真上）', level: '1', units: { '1K': { n: 10, types: ['投影図を選ぶ'] } } },
+    { name: '立面図・平面図の形', tip: '柱体の立面図は長方形、錐体は三角形', level: '1', units: { '1K': { n: 10, types: ['立面図・平面図の形'] } } },
+    { name: '投影図をかく', tip: '立面図と平面図の横の長さは同じ', level: '2', units: { '1K': { n: 10, types: ['投影図をかく（方眼）'] } } },
+    { name: '足りない線をかく', tip: '見える辺は実線、見えない辺は破線', level: '2', units: { '1K': { n: 10, types: ['足りない線をかく'] } } },
+    { name: '投影図から体積', tip: '底面の形は平面図、高さは立面図から読む', level: '2', units: { '1K': { n: 10, types: ['投影図から体積'] } } },
+    { name: '投影図から表面積', tip: '立面図の斜めの辺は、側面の長さを表す', level: '2', units: { '1K': { n: 10, types: ['投影図から表面積'] } } },
+    { name: '回転体', tip: '長方形 → 円柱、直角三角形 → 円錐、半円 → 球', level: '3', units: { '1K': { n: 10, types: ['回転体の体積・表面積'] } } },
+    { name: '組み合わせた立体', tip: '下の柱と上の錐に分けて考える', level: '3', units: { '1K': { n: 10, types: ['組み合わせた立体'] } } },
+    { name: '円錐の側面の中心角', tip: '360°×（底面の半径÷母線）', level: '3', units: { '1K': { n: 10, types: ['円錐の側面の中心角'] } } },
+    { name: '球・半球の投影図', tip: '半球の表面積は、平らな面をわすれない', level: '3', units: { '1K': { n: 10, types: ['球・半球'] } } },
+    { name: '投影図・回転体 総まとめ', tip: 'まず、どんな立体かを言葉で書く', level: 'M', units: { '1K': { n: 10 } } },
+  ] },
 ];
 /** 中学は学ぶ順に並べる。T.no（上に書いた順の番号）は、手本の問題の種と古いリンクの読みかえに使うので変えない（足すときは上の一覧の最後に） */
 STEPS.forEach((T, i) => { T.no = i; });
-const STEP_ORDER = ['j-num', 'j-sign', 'j-mono', 'j-lit', 'j-eq1', 'j-wp1', 'j-prop', 'j-fw1', 'j-sect', 'j-solid', 'j-data',
+const STEP_ORDER = ['j-num', 'j-sign', 'j-mono', 'j-lit', 'j-eq1', 'j-wp1', 'j-prop', 'j-fw1', 'j-draw', 'j-sect', 'j-proj', 'j-solid', 'j-data',
   'j-poly', 'j-sys', 'j-wp2', 'j-lin', 'j-fw2', 'j-ang', 'j-cong', 'j-prob', 'j-box',
   'j-exp', 'j-root', 'j-sqrt', 'j-eq2', 'j-wp3', 'j-para', 'j-fw3', 'j-sim', 'j-simp', 'j-circ', 'j-pyth', 'j-samp'];
 STEPS.sort((a, b) => STEP_ORDER.indexOf(a.key) - STEP_ORDER.indexOf(b.key) || a.no - b.no); // 小学（-1）が先

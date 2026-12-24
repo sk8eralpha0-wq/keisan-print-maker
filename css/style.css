@@ -779,3 +779,20 @@ body.view-e:not(.is-empty) .exp-only { display: inline-flex !important; }
 .stepbox:has(.fgr, .fmv, .fov) { position: relative; padding-right: 42mm; min-height: 21mm; } .stepbox:has(.fmv) { padding-right: 24mm; min-height: 17mm; } .stepbox:has(.fov) { padding-right: 32mm; }
 .stepbox .nline:is(.fgr, .fmv, .fov) { position: absolute; right: 2mm; top: 1.5mm; margin: 0; } .sb-ex:has(.fgr, .fmv, .fov) .wq { font-size: 8.6pt; }
 .unit .ex .nline:is(.fgr, .fmv, .fov) { display: none; }
+
+/* ---------- 作図・投影図 ---------- */
+.nline .cl { stroke: var(--red); stroke-width: 1.2; fill: none; } .nline .ca { stroke: var(--red); stroke-width: .7; fill: none; }
+.nline .gans .nx { stroke: var(--red); } .nline .gans .np, .nline .gans text { fill: var(--red); } .nline .gans .nh { fill: var(--red); }
+.nline .hd { stroke-dasharray: 3 2; } .nline .xy { stroke: #777; stroke-width: .5; } .nline .dm { stroke: #555; stroke-width: .5; fill: none; } .nline .ax { stroke: #111; stroke-width: .8; stroke-dasharray: 7 2 1.5 2; } .nline .ff2 { fill: #dfe5ee; }
+.nline .nc { font-family: var(--sans); font-size: 7.6px; fill: #444; } .nline .nl { font-style: italic; }
+.nline.cfig { max-width: 78mm; margin-top: .6mm; }
+.nline.pjf { width: auto; height: 25mm; max-width: 72mm; margin: .4mm 0 0 1mm; }
+/* 図の右のあいた所に答えをのせる */
+.prob .pq:has(.pjf) + .pans { margin-top: -11mm; text-align: right; padding-right: 1mm; }
+.prob .pq:has(.cfig) + .pans { display: none; }
+.gfa.cxa { width: 62mm; } .arow .gfa.cxa { width: 50mm; } .arow .gfa.pja { width: 34mm; } .gfa.pja { width: 40mm; } .gfa.pja .pjf { height: auto; width: 100%; } .gfa.cxa .gans, .gfa.pja .gans { display: inline; }
+.unit .ex .nline:is(.cfig, .pjf) { display: none; }
+.stepbox:has(.sb-ex .pjf) { position: relative; padding-right: 46mm; min-height: 27mm; } .stepbox:has(.sb-ex .cfig) { position: relative; padding-right: 58mm; min-height: 36mm; }
+.stepbox .sb-ex .wq ~ .nline.pjf, .sb-ex .nline.pjf { position: absolute; right: 2mm; top: 1.5mm; margin: 0; width: auto; height: 23.5mm; max-width: 42mm; } .sb-ex > span > .nline.cfig, .sb-ex .nline.cfig { position: absolute; right: 2mm; top: 1.5mm; margin: 0; width: 54mm; }
+.sb-ex .gfa.bxa:is(.cxa, .pja) { display: none; }
+.ew:has(.ea .bxa) .eqq .nline:is(.cfig, .pjf) { display: none; } /* 解説では、答えの図だけを出す */

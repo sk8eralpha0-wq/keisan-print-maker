@@ -11,7 +11,7 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
-const FILES = ['math', 'expr', 'units', 'drills', 'elem', 'elem2', 'graph', 'wordfig', 'word', 'geomfig', 'geom', 'proof', 'basic', 'data', 'func', 'grade', 'code', 'presets', 'steps'];
+const FILES = ['math', 'expr', 'units', 'drills', 'elem', 'elem2', 'graph', 'wordfig', 'word', 'geomfig', 'geom', 'proof', 'basic', 'data', 'func', 'draw', 'grade', 'code', 'presets', 'steps'];
 const args = process.argv.slice(2);
 const FULL = args.includes('--full');
 const UPDATE = args.includes('--update');
@@ -134,6 +134,7 @@ const CASES = [
   ['y=−(1)/(3)x−(5)/(3)', 'y=(-x-5)/3', 'expr', 'ok'], ['h=(2S)/(a)', 'h=2S/a', 'expr', 'ok'], ['h=(2S)/(a)', 'h=2a/S', 'expr', 'ng'],
   ['(3)/(6)，(1)/(6)', '3/6, 1/6', 'raw', 'ok'], ['(3)/(6)，(1)/(6)', '1/2,1/6', 'raw', 'ng'],
   // 証明：辺や角は、文字の順が逆でもよい。「がそれぞれ等しい」は省いてもよい
+  ['三角錐', '三角すい', 'str', 'ok'], ['四角柱', '直方体', 'str', 'ok'], ['四角錐', '正四角錐', 'str', 'ok'], ['円柱', '円錐', 'str', 'ng'], ['(256π)/(3)', '256π/3', 'm-poly', 'ok'],
   ['∠CBA，共通，3組の辺', '∠ABC、共通、3組の辺', 'pf', 'ok'], ['AC，共通', 'CA、共通', 'pf', 'ok'], ['∠ABC，共通', '∠BAC、共通', 'pf', 'ng'], ['AC，共通', 'AC', 'pf', 'ng'],
   ['3組の辺がそれぞれ等しい', '3組の辺', 'pf', 'ok'], ['2組の辺とその間の角がそれぞれ等しい', '1組の辺とその両端の角', 'pf', 'ng'],
   // 大小・文字式の書き方・数量の関係
@@ -481,6 +482,65 @@ section('関数の文章題の検算');
       check(w === true || (typeof w === 'number' && near(w, num(p.at))), `${key} ${name}：${q} ⇒ ${p.at}（検算：${w}）`);
     }
     check(seen.size >= 20, `${id} LV${lv} ${name}：ちがう問題が ${seen.size}通りしかありません`);
+  });
+}
+
+/* ---------- 作図と投影図の検算（できあがった図の座標と数字から、別のやり方で確かめる） ---------- */
+section('作図と投影図の検算');
+{
+  const D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), near = (a, b, e = 0.15) => Math.abs(a - b) < e;
+  const toLine = (p, [a, b]) => Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / D(a, b);
+  const deg = (o, a, b) => { const t = Math.abs(Math.atan2(a[1] - o[1], a[0] - o[0]) - Math.atan2(b[1] - o[1], b[0] - o[0])) * 180 / Math.PI; return t > 180 ? 360 - t : t; };
+  const read = (h) => {
+    const [base, red] = h.split('<g class="gans">'), P = {};
+    for (const m of h.matchAll(/data-p="([\d.]+),([\d.]+)"[^>]*>([^<]+)</g)) P[m[3]] = [+m[1], +m[2]];
+    const ln = (t, c) => [...t.matchAll(new RegExp('class="' + c + '" d="M([\\d.]+) ([\\d.]+)L([\\d.]+) ([\\d.]+)"', 'g'))].map(m => [[+m[1], +m[2]], [+m[3], +m[4]]]);
+    const arcs = [...red.matchAll(/class="ca" d="M([\d.]+) ([\d.]+)A([\d.]+) [\d.]+ 0 (\d) (\d) ([\d.]+) ([\d.]+)"/g)].map(m => { // 弧のまん中の点を求める
+      const a = [+m[1], +m[2]], b = [+m[6], +m[7]], R = +m[3], c = D(a, b) / 2, sag = R - Math.sqrt(Math.max(0, R * R - c * c)), n = [(b[1] - a[1]) / (2 * c), -(b[0] - a[0]) / (2 * c)], k = m[5] === '1' ? 1 : -1;
+      return { R, mid: [(a[0] + b[0]) / 2 + n[0] * sag * k, (a[1] + b[1]) / 2 + n[1] * sag * k] };
+    });
+    return { P, base: ln(base, 'nx'), cl: ln(red, 'cl'), arcs };
+  };
+  const eq = (F, p, a, b) => near(D(p, F.P[a]), D(p, F.P[b])), perp = (l, m) => near(Math.abs((l[1][0] - l[0][0]) * (m[1][0] - m[0][0]) + (l[1][1] - l[0][1]) * (m[1][1] - m[0][1])) / D(...l) / D(...m), 0, 0.005);
+  const bis = (F, l, a, b) => l.every(p => eq(F, p, a, b));
+  const CHK = {
+    '1-0': F => bis(F, F.cl[0], 'A', 'B'), '1-1': F => near(deg(F.P.O, F.P.A, F.cl[0][1]), deg(F.P.O, F.P.B, F.cl[0][1]), 0.3),
+    '1-2': F => toLine(F.P.P, F.cl[0]) < 0.1 && toLine(F.P.P, F.base[0]) < 0.1 && perp(F.cl[0], F.base[0]), '1-3': F => toLine(F.P.P, F.cl[0]) < 0.1 && toLine(F.P.P, F.base[0]) > 20 && perp(F.cl[0], F.base[0]),
+    '2-0': F => eq(F, F.P.M, 'A', 'B') && toLine(F.P.M, [F.P.A, F.P.B]) < 0.1, '2-1': F => eq(F, F.P.P, 'A', 'B') && toLine(F.P.P, F.base[0]) < 0.1,
+    '2-2': F => near(toLine(F.P.P, [F.P.A, F.P.B]), toLine(F.P.P, [F.P.A, F.P.C])) && toLine(F.P.P, [F.P.B, F.P.C]) < 0.1, '2-3': F => perp([F.P.A, F.P.H], [F.P.B, F.P.C]) && toLine(F.P.H, [F.P.B, F.P.C]) < 0.1,
+    '2-4': F => perp(F.cl[1], [F.P.O, F.P.A]) && toLine(F.P.A, F.cl[1]) < 0.1, '3-0': F => eq(F, F.P.O, 'A', 'B') && eq(F, F.P.O, 'B', 'C'), '3-1': F => bis(F, F.cl[0], 'A', 'P'),
+    '3-2': F => eq(F, F.P.P, 'C', 'D') && near(toLine(F.P.P, [F.P.O, F.P.A]), toLine(F.P.P, [F.P.O, F.P.B])),
+    '3-3': (F, q) => near(deg(F.P.A, F.P.B, F.P.P), +q.match(/＝(\d+)°/)[1], 0.3),
+    '3-4': F => { const [a, b] = F.base[0], L = (p) => D(p, F.P.A) + D(p, F.P.B); for (let k = 0; k <= 400; k++) if (L([a[0] + (b[0] - a[0]) * k / 400, a[1] + (b[1] - a[1]) * k / 400]) < L(F.P.P) - 0.01) return false; return toLine(F.P.P, F.base[0]) < 0.1; },
+  };
+  const run = (id, f) => { for (const lv of [1, 2, 3]) for (let t = 0; t < UNIT_BY_ID[id].types[lv].length; t++) for (let s = 0; s < 120; s++) f(makeProblem(id, lv, t, null, [s, 31], { int: true }, null), lv + '-' + t, id + ' LV' + lv + ' 型' + t + ' #' + s); };
+  run('1J', (p, k, tag) => {
+    const F = read(p.q); check(CHK[k](F, strip(p.q)), tag + ': 答えの線や点が条件に合いません');
+    let met = 0, off = 0; // 同じ半径の弧が交わるところを、答えの直線が通る
+    for (let i = 0; i < F.arcs.length; i++) for (let j = 0; j < i; j++) { const a = F.arcs[i], b = F.arcs[j]; if (near(a.R, b.R, 0.05) && D(a.mid, b.mid) < 0.6) { met++; if (!F.cl.some(l => toLine(a.mid, l) < 0.6)) off++; } }
+    if (k === '3-3' && F.arcs.length === 2) { met = 1; if (toLine(F.arcs[1].mid, F.cl[0]) > 0.6) off = 1; } // 60°は、2つ目の弧が1つ目の弧のはしの近くで交わる
+    check(met > 0 && !off, tag + ': コンパスの跡の交点（' + met + 'か所）を直線が通っていません（' + off + '）');
+  });
+  const val = (a) => { const f = a.match(/^\((.+)\)\/\((.+)\)$/), v = (x) => (/π/.test(x) ? (parseFloat(x) || 1) * Math.PI : +x); return f ? v(f[1]) / +f[2] : v(a); };
+  const vol = (n, w, h, d) => ({ 円柱: Math.PI * w * w / 4 * h, 円錐: Math.PI * w * w / 12 * h, 四角柱: w * d * h, 四角錐: w * d * h / 3, 三角柱: w * d * h / 2 }[n]);
+  const sur = (n, w, h, d) => ({ 円柱: Math.PI * (w * w / 2 + w * h), 円錐: Math.PI * w / 2 * (w / 2 + Math.hypot(w / 2, h)), 四角柱: 2 * (w * d + d * h + w * h), 四角錐: w * w + 2 * w * Math.hypot(w / 2, h) }[n]);
+  /** 立面図と平面図の外側の線だけから、立体の名前を決める */
+  const nameOf = (h) => { const f = h.match(/<(path|circle) class="nx vf"(?: d="([^"]+)")?/), p = h.match(/<(path|circle) class="nx vp"(?: d="([^"]+)")?/), n = (m) => m[2].split('L').length; if (f[1] === 'circle') return '球'; if (/A/.test(f[2])) return '半球'; return (p[1] === 'circle' ? '円' : { 3: '三角', 4: '四角', 6: '六角' }[n(p)]) + (n(f) === 3 ? '錐' : '柱'); };
+  run('1K', (p, k, tag) => {
+    const q = strip(p.q), nt = [...p.q.matchAll(/class="nt" data-([vl])="([\d.]+)"[^>]*>(\d+)cm/g)].map(m => ({ px: +m[2], cm: +m[3] })), sc = nt.length ? nt[0].px / nt[0].cm : 1;
+    if (k !== '3-3') check(nt.every(n => near(n.px / n.cm, sc, sc * 0.02)), tag + ': 図の大きさと書いてある長さが合いません → ' + q);
+    const want = (v) => check(near(val(p.at), v, 1e-4 * Math.max(1, v)), tag + ': 答えが合いません → ' + q + ' ⇒ ' + p.at + '（' + v.toFixed(3) + '）');
+    const box = () => { const pt = [...p.q.match(/vf" d="M([^"]+)Z"/)[1].matchAll(/([\d.]+) ([\d.]+)/g)].map(m => [+m[1], +m[2]]), b = p.q.match(/vp"[^>]* r="([\d.]+)"/), pd = b ? null : [...p.q.match(/vp" d="M([^"]+)Z"/)[1].matchAll(/([\d.]+) ([\d.]+)/g)].map(m => +m[2]), sp = (l) => Math.max(...l) - Math.min(...l); return [sp(pt.map(x => x[0])) / sc, sp(pt.map(x => x[1])) / sc, b ? 2 * b[1] / sc : sp(pd) / sc]; };
+    const close = (v) => check(near(val(p.at), v, v * 0.004), tag + ': 図から計算した答えと合いません → ' + q + ' ⇒ ' + p.at + '（' + v.toFixed(2) + '）');
+    if (k === '1-0') check(nameOf(p.q) === p.at, tag + ': 立体の名前が合いません');
+    if (k === '1-1') { const fs_ = p.q.match(/<(path|circle) class="nx vf"[\s\S]*?(?=<(?:path|circle) class="nx vf"|$)/g).map(nameOf), n = q.match(/^(\S+?)の投影図/)[1]; check(fs_.map((x, i) => (x === n ? 'アイウ'[i] : '')).join('') === p.at, tag + ': 選ぶ記号が合いません'); }
+    if (k === '1-2') { const [, w, f] = q.match(/(立面図|平面図)の外側の形が(円|三角形|長方形|四角形)/), l = [...q.matchAll(/[ア-エ] ([^\s]+[柱錐球]|球)/g)].map(m => m[1]), g = (n) => (w === '平面図' ? (n === '球' ? '円' : n.replace(/[柱錐]/, '') === '円' ? '円' : n.replace(/[柱錐]/, '形')) : n === '球' ? '円' : /錐/.test(n) ? '三角形' : '長方形'); check(l.length === 4 && l.map((n, i) => (g(n) === f ? 'アイウエ'[i] : '')).filter(Boolean).join('，') === p.at, tag + ': 選ぶ記号が合いません → ' + q + ' ⇒ ' + p.at); }
+    if (k === '2-0') close(vol(nameOf(p.q), ...box())); if (k === '2-1') close(sur(nameOf(p.q), ...box()));
+    if (k === '2-2') check(/gans">.*<path class="nx/.test(p.q), tag + ': 答えの線がありません');
+    if (k === '3-0') { const R = +(q.match(/半径 (\d+)cm/) || [])[1]; want(R ? (/表面積/.test(q) ? 4 * Math.PI * R * R : 4 / 3 * Math.PI * R ** 3) : Math.PI * nt[1].cm ** 2 * nt[0].cm / (/直角三角形/.test(q) ? 3 : 1)); }
+    if (k === '3-1') { const [h2, h1, w] = nt.map(n => n.cm); want((/<circle class="nx vp"/.test(p.q) ? Math.PI * w * w / 4 : w * w) * (h1 + h2 / 3)); }
+    if (k === '3-2') { const w = nt.find(n => !/data-l/.test(p.q) || n !== nt.find(z => near(z.px, +p.q.match(/data-l="([\d.]+)/)[1], 0.01))), l = nt.find(n => n !== w); want(180 * w.cm / l.cm); }
+    if (k === '3-3') { const R = nt[0].cm / 2, hf = nameOf(p.q) === '半球'; want(/表面積/.test(q) ? (hf ? 3 : 4) * Math.PI * R * R : (hf ? 2 : 4) / 3 * Math.PI * R ** 3); }
   });
 }
 

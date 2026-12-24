@@ -358,6 +358,10 @@ function gradeAnswer(expected, input, form, ctx) {
     if ((k > 0 ? b.s : FL[b.s]) === a.s) return { ok: true };
     return { ok: false, close: true, msg: a.s === '=' ? '等しい関係なので ＝ を使いましょう。' : '式は合っています。不等号の向きと、その数をふくむか（以上・以下／より大きい・未満）を確かめましょう。' };
   }
+  if (form === 'str') { // 図をかく問題（まる付けは図と見くらべる）・立体の名前
+    const z = (x) => x.replace(/すい/g, '錐').replace(/^正(?=.*[錐柱]$)/, '').replace(/^(直方体|立方体)$/, '四角柱');
+    return z(raw) === z(exp) ? { ok: true } : { ok: false, msg: exp === '図' ? '解答の図と見くらべましょう。' : '立面図で柱か錐か、平面図で底面の形を見ましょう。' };
+  }
   if (form === 'sel') {
     const ks = (x) => [...new Set(x.match(/[ア-オ]/g) || [])].sort().join(), a = ks(exp), b = ks(raw);
     if (!b) return { ok: false, msg: '「ア、ウ」のように、記号で答えましょう。' };
@@ -545,6 +549,7 @@ function previewAnswer(input) {
     const h = normRel(raw).split(/([<>≦≧=])/).map(x => { if (/^[<>≦≧=]$/.test(x)) return op({ '<': '＜', '>': '＞' }[x] || x); if (!x) return ''; try { return astToHTML(parseExpr(tokenize(x))); } catch (e) { return null; } });
     return h.includes(null) ? { err: '式を読み取れません' } : { html: h.join('') };
   }
+  if (/^図$|[柱錐球]$/.test(raw)) return { html: esc0(raw) };
   if (/^[ア-オ,]+$/.test(raw)) return { html: raw.replace(/,/g, '，') };
   if (/[∠△組は≡∽∥⊥辺]|[A-Z]{2}/.test(raw)) return { html: esc0(raw).replace(/,/g, '、') };
   if (/[万億兆:]/.test(raw)) return { html: esc0(raw).replace(/:/g, '：') };

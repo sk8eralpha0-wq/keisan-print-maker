@@ -144,7 +144,7 @@ function spaceFor(problems) {
   if ((gfig || wp) && ['d', 's', 'm'].includes(key)) key = 'b';
   const sp = { ...SPACE[key], key, hsd, gfig, wp, auto: state.space === 'a' };
   // 証明は、□に手で書ける大きさと、8行ほど書く場所がいるので、1枚6問（3段）にする
-  if (problems.some(p => p.wr || p.pf)) return { ...sp, h: 74, rows: 3, wr: true };
+  if (problems.some(p => p.wr || p.pf || p.cx)) return { ...sp, h: 74, rows: 3, wr: true };
   if (!sp.drill || !problems.some(p => String(p.q).includes('class="sys"'))) return sp;
   return { ...sp, h: 19, rows: Math.floor(sp.rows * sp.h / 19) };
 }
@@ -207,7 +207,7 @@ function renderQuestions(S) {
     const rowsUsed = Math.ceil(ps.length / cols), rowsAvail = sp.rows - (pi === 0 ? cut / cols : 0);
     // おまかせのときは、問題が少なければ用紙いっぱいまで広げる（最大2倍）
     const rowh = !sp.drill && rowsUsed < rowsAvail ? Math.min(sp.h * rowsAvail / rowsUsed, sp.h * (sp.auto ? 2 : 1.25)) : pi === 0 ? fit : sp.h;
-    const lead = pi === 0 ? box + `<p class="sh-lead">${insLead}${sp.drill ? '答えを（　）に書きましょう。' : problems.some(p => p.draw) ? 'グラフは、通る点をはっきりとって、直線は定規でかきましょう。' : problems.every(p => p.wp) ? 'わからない数を文字で表して、方程式をつくりましょう。' : problems.every(p => p.pf || p.wr) ? (problems.some(p => p.wr) ? '図に、等しい辺や角の印をつけてから書きましょう。' : '□にあてはまる辺・角・ことばを書いて、証明を完成させましょう。') : problems.every(p => p.form === 'pf') ? '図をよく見て答えましょう。' : problems.every(p => p.gr) ? '求め方も書きましょう。' : '途中の式も書きましょう。'}${problems.some(p => p.u === '2F' && !/通り/.test(p.a)) ? 'どの場合が起こることも、同様に確からしいとします。' : ''}${problems.some(p => !p.gr && /<i>/.test(p.q)) ? '文字を含む分母・除数は0でないものとします。' : ''}</p>` : '';
+    const lead = pi === 0 ? box + `<p class="sh-lead">${insLead}${sp.drill ? '答えを（　）に書きましょう。' : problems.some(p => p.cx) ? '作図は、コンパスと定規を使います。かいた線は消さずに残しておきましょう。' : problems.some(p => p.draw) ? 'グラフは、通る点をはっきりとって、直線は定規でかきましょう。' : problems.every(p => p.wp) ? 'わからない数を文字で表して、方程式をつくりましょう。' : problems.every(p => p.pf || p.wr) ? (problems.some(p => p.wr) ? '図に、等しい辺や角の印をつけてから書きましょう。' : '□にあてはまる辺・角・ことばを書いて、証明を完成させましょう。') : problems.every(p => p.form === 'pf') ? '図をよく見て答えましょう。' : problems.every(p => p.gr) ? '求め方も書きましょう。' : '途中の式も書きましょう。'}${problems.some(p => p.u === '2F' && !/通り/.test(p.a)) ? 'どの場合が起こることも、同様に確からしいとします。' : ''}${problems.some(p => !p.gr && /<i>/.test(p.q)) ? '文字を含む分母・除数は0でないものとします。' : ''}</p>` : '';
     return wrapPage(header('q', S) + lead +
       `<div class="grid ${cols === 2 ? 'c2' : ''} ${compact ? 'compact' : ''}${sp.gfig && rowh < 42 ? ' tight' : ''}" style="--cols:${cols};--rowh:${rowh.toFixed(1)}mm">${cells}</div>` +
       footer(S, pi + 1, pages.length));
@@ -216,7 +216,7 @@ function renderQuestions(S) {
 function renderAnswers(S) {
   const { problems } = S;
   // かく問題の答えは図も出すので、1枚に15問まで
-  const draw = problems.some(p => p.draw), per = draw || problems.some(p => p.wr) ? 15 : 42;
+  const draw = problems.some(p => p.draw), per = draw || problems.some(p => p.wr || /class="gfa bxa/.test(p.a)) ? 15 : 42;
   const pages = chunk(problems, per);
   return pages.map((ps, pi) => {
     const rows = Math.max(1, Math.ceil(ps.length / 3));
