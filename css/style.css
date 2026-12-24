@@ -767,3 +767,15 @@ body.view-e:not(.is-empty) .exp-only { display: inline-flex !important; }
 .sb-ex .dl { font-size: 10.5pt; margin-top: 0; }
 /* 図と選ぶことばがある問題は、答えの記号を右下にのせて高さをおさえる */
 .prob .pq:has(.dbox5 + .dopt) + .pans { margin-top: -4.6mm; text-align: right; padding-right: 1mm; }
+
+/* ---------- 関数の文章題（時間と量のグラフ・動く点） ---------- */
+.nline .fl { stroke: #111; stroke-width: 1.5; fill: none; stroke-linejoin: round; } .nline .ff { fill: #dfe5ee; }
+.nline.fgr { max-width: 50mm; margin-top: .6mm; } .nline.fmv { max-width: 25mm; margin: .3mm 0 0 4mm; } .nline.fov { max-width: 34mm; margin: .6mm 0 0 2mm; }
+/* 図の右のあいた所に答えをのせて、高さをおさえる */
+.prob .pq:has(.fgr, .fmv, .fov) + .pans { margin-top: -11.5mm; text-align: right; padding-right: 1mm; }
+.ew .em .nline.fgr { max-width: 54mm; } .ew .em .nline.fmv { max-width: 27mm; } .ew .em .nline.fov { max-width: 40mm; }
+.sb-ex > span > .nline.fgr, .sb-ex .nline.fgr { width: 38mm; } .sb-ex > span > .nline.fmv, .sb-ex .nline.fmv { width: 19mm; } .sb-ex > span > .nline.fov, .sb-ex .nline.fov { width: 28mm; }
+/* 例の図は、ポイントの枠の右上にのせる */
+.stepbox:has(.fgr, .fmv, .fov) { position: relative; padding-right: 42mm; min-height: 21mm; } .stepbox:has(.fmv) { padding-right: 24mm; min-height: 17mm; } .stepbox:has(.fov) { padding-right: 32mm; }
+.stepbox .nline:is(.fgr, .fmv, .fov) { position: absolute; right: 2mm; top: 1.5mm; margin: 0; } .sb-ex:has(.fgr, .fmv, .fov) .wq { font-size: 8.6pt; }
+.unit .ex .nline:is(.fgr, .fmv, .fov) { display: none; }

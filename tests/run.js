@@ -11,7 +11,7 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
-const FILES = ['math', 'expr', 'units', 'drills', 'elem', 'elem2', 'graph', 'wordfig', 'word', 'geomfig', 'geom', 'proof', 'basic', 'data', 'grade', 'code', 'presets', 'steps'];
+const FILES = ['math', 'expr', 'units', 'drills', 'elem', 'elem2', 'graph', 'wordfig', 'word', 'geomfig', 'geom', 'proof', 'basic', 'data', 'func', 'grade', 'code', 'presets', 'steps'];
 const args = process.argv.slice(2);
 const FULL = args.includes('--full');
 const UPDATE = args.includes('--update');
@@ -147,6 +147,7 @@ const CASES = [
   ['ア，ウ', 'ア、ウ', 'sel', 'ok'], ['ア，ウ', 'ウア', 'sel', 'ok'], ['ア，ウ', 'ア', 'sel', 'ng'], ['ア，ウ', 'ア、イ、ウ', 'sel', 'ng'], ['イ', 'イ', 'sel', 'ok'], ['イ', '', 'sel', 'ng'],
   ['25以上30未満', '25以上30未満', 'cls', 'ok'], ['25以上30未満', '25kg以上 30kg未満', 'cls', 'ok'], ['25以上30未満', '25〜30', 'cls', 'ok'], ['25以上30未満', '30以上35未満', 'cls', 'ng'],
   ['530', 'およそ530個', 'u-num', 'ok'], ['530', '約530', 'u-num', 'ok'], ['12', '12通り', 'u-num', 'ok'], ['59.8', '59.8g', 'u-num', 'ok'], ['2275', '2275匹', 'u-num', 'ok'], ['2275', '2257', 'u-num', 'ng'],
+  ['13', '13分後', 'u-num', 'ok'], ['10', '10回転', 'u-num', 'ok'], ['13', '13L', 'u-num', 'ok'], ['5', '毎分5L', 'u-num', 'ok'], ['80', '分速80m', 'u-num', 'ok'], ['y=(1)/(2)x+23', 'y=0.5x+23', 'expr', 'ok'], ['y=−5x+130', 'y=130-5x', 'expr', 'ok'], ['y=−5x+130', 'y=5x+130', 'expr', 'ng'],
   ['イ，エ', 'イ、エ', 'kana', 'ok'], ['イ，エ', 'エイ', 'kana', 'ok'], ['イ，エ', 'イ', 'kana', 'ng'], ['イ，エ', 'ア、イ、エ', 'kana', 'ng'],
   ['3次式', '3', 'degree', 'ok'], ['3次式', '3次式', 'degree', 'ok'], ['3次式', '2', 'degree', 'ng'],
 ];
@@ -414,6 +415,72 @@ section('データと確率の検算');
       check(w === true || (typeof w === 'number' && near(w, ans(p.at))), `${tag}（検算：${w}）`);
     }
     check(seen.size >= 12, `${id} LV${lv} ${name}：ちがう問題が ${seen.size}通りしかありません`);
+  });
+}
+
+/* ---------- 3b-1c. 関数の文章題：文と図の数字だけから、答えを出し直す（関数の式は使わず、1つずつ動かして調べる） ---------- */
+section('関数の文章題の検算');
+{
+  const near = (a, b) => Math.abs(a - b) < 1e-6 * Math.max(1, Math.abs(a));
+  const plain = (h) => h.replace(/<svg.*?<\/svg>/g, '').replace(/<sup.*?>2<\/sup>/g, '²').replace(/<span class="fr"><span>(\d+)<\/span><span>(\d+)<\/span><\/span>/g, (m, a, b) => ` ${a / b} `).replace(/<[^>]+>/g, '').replace(/−/g, '-');
+  const N1 = (s) => (s.match(/-?\d+(\.\d+)?/g) || []).map(Number), val = (s, env) => evalAll(parseExpr(tokenize(normInput(s))), env)[0];
+  // 式の答え：いくつかの x で値をくらべる
+  const eq = (at, f, xs = [2, 3, 5, 7.5]) => { const m = at.match(/^y=(.+)$/); return !!m && xs.every(x => near(val(m[1], { x }), f(x))); };
+  const num = (at) => val(at, {});
+  // グラフを読む：目もりの線と数字の位置から、折れ線の点の値を出す
+  const graph = (h) => { const s = h.match(/<svg.*?<\/svg>/)[0], xt = [...s.matchAll(/x="([\d.]+)" y="64" text-anchor="middle">(\d+)</g)].map(m => [+m[1], +m[2]]), yt = [...s.matchAll(/y="([\d.]+)" text-anchor="end">(\d+)</g)].map(m => [m[1] - 3, +m[2]]), L = xt[xt.length - 1], [x0, v0] = xt[0], y1 = yt[yt.length - 1];
+    const X = (x) => v0 + (x - x0) / (L[0] - x0) * (L[1] - v0), Y = (y) => (54 - y) / (54 - y1[0]) * y1[1];
+    return [...s.matchAll(/class="fl" d="M([^"]+)"(?:\/><text class="nn"[^>]*>(.))?/g)].map(m => ({ n: m[2], p: m[1].split('L').map(z => z.split(' ').map(Number)).map(([x, y]) => [X(x), Y(y)]) })); };
+  const at_ = (p, x) => { for (let i = 1; i < p.length; i++) if (x <= p[i][0] + 1e-9 || i === p.length - 1) { const [a, b] = [p[i - 1], p[i]]; return a[1] + (x - a[0]) * (b[1] - a[1]) / (b[0] - a[0]); } };
+  const G = (a, b) => Math.abs(a - b) < 0.012 * Math.max(1, Math.abs(b)); // 図の位置は小数第2位までなので、少しゆるくくらべる
+  // 三角形の面積（座標から）
+  const area = (a, b, c) => Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
+  const FX = {
+    '1I1-0': (q, a) => { const n = N1(q); return eq(a, /針金/.test(q) ? x => x * n[1] : /三角形/.test(q) ? x => x * n[0] / 2 : /ノート/.test(q) ? x => x * n[1] : x => x * n[0]); },
+    '1I1-1': (q, a) => eq(a, x => N1(q)[0] / x),
+    '1I1-2': (q, a, h) => { const it = [...h.matchAll(/<span>([ア-ウ])　(.*?)<\/span>(?=<span>|<\/span>)/g)].map(m => [m[1], plain(m[2])]), k = /反比例する/.test(q) ? 'i' : 'p';
+      const f = (s) => { const n = N1(s); return /ペン|ねじ|たて \d/.test(s) ? x => x * n[s.startsWith('たて') ? 0 : 1] : /歩く道のり/.test(s) ? x => x * n[0] : /周の長さ/.test(s) ? x => 4 * x : /面積 \d/.test(s) || /を時速|等分|毎分/.test(s) ? x => n[0] / x : /残り/.test(s) ? x => n[0] - x : /周が/.test(s) ? x => n[0] / 2 - x : /正方形の面積/.test(s) ? x => x * x : x => x + n[0]; };
+      return it.length === 3 && it.filter(([, s]) => { const g = f(s); return k === 'p' ? near(g(4), 2 * g(2)) && near(g(6), 3 * g(2)) : near(g(4), g(2) / 2) && near(g(6), g(2) / 3); }).map(x => x[0]).join('，') === a; },
+    '1I2-0': (q) => { const n = N1(q); return n[2] / (n[1] / n[0]); }, '1I2-1': (q) => { const n = N1(q); return /ガソリン/.test(q) ? n[2] / n[1] * n[0] : n[2] / n[1] * n[0]; },
+    '1I2-2': (q) => { const n = N1(q); return /仕事/.test(q) || /水そう/.test(q) ? n[0] * n[1] / n[2] : n[0] * n[2] / n[1]; },
+    '1I2-3': (q, a, h) => { const g = graph(h), v = (n) => { const p = g.find(x => x.n === n).p[1]; return p[1] / p[0]; }, n = N1(q), me = /弟の歩く|弟が \d/.test(q) ? '弟' : '兄'; return G(num(a), /速さ/.test(q) ? v(me) : /はなれて/.test(q) ? (v('兄') - v('弟')) * n[0] : n[0] / v(me)) && Number.isInteger(num(a)); },
+    '1I3-0': (q, a) => { const [h, w, v, S] = N1(q), f = (x) => area([0, h], [0, 0], [v * x, 0]); return /式で/.test(q) ? eq(a, f) : near(f(num(a)), S) && v * num(a) <= w; },
+    '1I3-1': (q) => { const [D, a, b] = N1(q); let t = 0, x = 0, y = 0; while (x < D) { x += a; y += b; t++; } return x === D && D - y; },
+    '1I3-2': (q, a) => { const [D, v] = N1(q), m = a.match(/^([xy])=0，(\d+)$/), ask = q.match(/([xy]) の変域/)[1]; return !!m && m[1] === ask && +m[2] === (ask === 'x' ? D / v : D); },
+    '1I3-3': (q) => { const [a, b, c] = N1(q); return a * b / c; },
+    '2H1-1': (q, a) => { const n = N1(q); let b, k; if (/ばね/.test(q)) [b, k] = [n[0], n[2]]; else if (/ろうそく/.test(q)) [b, k] = [n[0], -n[2]]; else if (/入れます/.test(q)) [b, k] = [n[0], n[1]]; else if (/ぬきます/.test(q)) [b, k] = [n[0], -n[1]]; else [b, k] = [n[2], -n[1]]; const z = n[n.length - 1], f = (x) => b + k * x; return /(は何cm|は何L|は何℃)/.test(q) ? near(num(a), f(z)) : near(f(num(a)), z); },
+    '2H1-0': (q, a) => { const n = N1(q); let b, k; if (/ばね/.test(q)) [b, k] = [n[0], n[2]]; else if (/ろうそく/.test(q)) [b, k] = [n[0], -n[2]]; else if (/入れます/.test(q)) [b, k] = [n[0], n[1]]; else if (/ぬきます/.test(q)) [b, k] = [n[0], -n[1]]; else [b, k] = [n[2], -n[1]]; return eq(a, x => b + k * x); },
+    '2H1-2': (q, a) => { const s = q.replace(/^1か月/, '').replace(/m³/g, ''), n = N1(s), b = n[0], k = n[2], f = (x) => b + k * x; return /式で/.test(q) ? eq(a, f) : /料金が/.test(q) ? near(f(num(a)), n[3]) : near(num(a), f(n[3])); },
+    '2H2-0': (q, a) => { const [x1, y1, x2, y2] = N1(q); return eq(a, x => y1 + (y2 - y1) / (x2 - x1) * (x - x1)); },
+    '2H2-1': (q, a, h) => { const p = graph(h)[0].p, f = (x) => at_(p, x), n = N1(q); return /式で/.test(q) ? [0, 2, 4].every(x => Math.abs(val(a.slice(2), { x }) - f(x)) < 0.03 * p.reduce((m, z) => Math.max(m, z[1]), 0)) : /空に|つきる/.test(q) ? Math.abs(f(num(a))) < 0.2 : G(num(a), f(n[0])); },
+    '2H2-2': (q, a, h) => { const p = graph(h)[0].p, z = num(a); return p.length === 4 && G(p[1][1], p[2][1]) && G(z, /何分間/.test(q) ? p[2][0] - p[1][0] : /休む前/.test(q) ? p[1][1] / p[1][0] : /休んだあと/.test(q) ? (p[3][1] - p[2][1]) / (p[3][0] - p[2][0]) : p[3][1] - p[1][1]); },
+    '2H2-3': (q) => { const f = [...q.matchAll(/プランは(?:基本料金 (\d+)円と|基本料金なしで)、1分につき (\d+)円/g)].map(m => [+(m[1] || 0), +m[2]]); for (let x = 1; x < 400; x++) if (f[0][0] + f[0][1] * x === f[1][0] + f[1][1] * x) return x; return false; },
+    '2H3-0': (q) => { const [s1, T, s2] = N1(q); for (let x = T + 1; x < 200; x++) if (s1 * x === s2 * (x - T)) return /何m/.test(q) ? s1 * x : x; return false; },
+    '2H3-1': (q, a, h) => { const [A, B] = graph(h).map(x => x.p), D = B[0][1], u = A[1][1] / A[1][0], w = D / B[1][0], x = D / (u + w); return /式を/.test(q) ? [0, 2, 4].every(z => G(val(a.slice(2), { x: z }), D - w * z)) : G(num(a), /何分後/.test(q) ? x : u * x); },
+    '2H3-2': (q, a) => { const [h, w] = N1(q), P = (x) => (x <= h ? [0, h - x] : x <= h + w ? [x - h, 0] : [w, x - h - w]), f = (x) => area(P(x), [0, h], [w, h]); return /辺BC/.test(q.split('動きます。')[1]) ? near(num(a), f(h + w / 2)) : eq(a, f, /辺AB上のとき/.test(q) ? [1, h / 2, h] : [h + w, h + w + 1, 2 * h + w]); },
+    '2H3-3': (q, a, h) => { const p = graph(h)[0].p, k = (p[2][1] - p[1][1]) / (p[2][0] - p[1][0]); return p.length === 3 && G(p[1][0], N1(q)[0]) && (/式で/.test(q) ? [p[1][0], 8, 10].every(x => G(val(a.slice(2), { x }), at_(p, x))) : G(num(a), k)); },
+    '3I1-0': (q, a) => { const n = N1(q), k = n[n.length - 1]; return eq(a, /四角柱/.test(q) ? x => x * x * k : /四角錐/.test(q) ? x => x * x * k / 3 : /立方体/.test(q) ? x => 6 * x * x : /長方形/.test(q) ? x => x * x * k : x => x * x * (/倍/.test(q) ? k : 1) / 2); },
+    '3I1-2': (q, a) => { const [x1, y1] = N1(q); return eq(a, x => y1 * (x / x1) ** 2); },
+    '3I2-1': (q) => { const [v, d, w] = N1(q.split('比例します。')[1]); return d * (w / v) ** 2; },
+    '3I3-0': (q, a) => { const n = N1(q), sq = /正方形/.test(q), [h, w, v, u, S] = sq ? [n[1], n[1], ...n.slice(2)] : n, f = (x) => area([0, 0], [0, v * x], [u * x, 0]); return /式で/.test(q) ? eq(a, f) : near(f(num(a)), S) && v * num(a) <= h && u * num(a) <= w; },
+    '3I3-1': (q, a) => { const [s, , , v, S] = N1(q), f = (x) => { let t = 0; const n = 2000, d = Math.min(v * x, s); for (let i = 0; i < n; i++) t += (i + 0.5) / n * d * (d / n); return t; }; return /式で/.test(q) ? eq(a, f, [1, 2, 3]) : near(f(num(a)), S) && v * num(a) <= s; },
+    '3I3-3': (q) => { const s = q.replace(/（.*?）/, ''), [h1, c1, st, c2, x] = N1(s); let c = c1, t = h1; while (t < x) { t += st; c += c2; } return c; },
+  };
+  const QF = (q) => { const m = q.match(/y *= *([\d.]*) *x²/) || q.match(/間に *([\d.]*) *x² *m/); return (x) => (m[1] ? +m[1] : 1) * x * x; }; // 文の中の y＝ax²
+  FX['3I1-1'] = (q) => QF(q)(N1(q.split('関係があります。')[1])[0]);
+  FX['3I2-0'] = (q) => { const f = QF(q), n = N1(q.split('関係があります。')[1]), [p, r] = n.length > 1 ? n : [0, n[0]]; return (f(r) - f(p)) / (r - p); };
+  FX['3I2-2'] = (q, a) => { const s = q.split('関係があります。')[1], f = QF(q), z = N1(s); return /長さは何m/.test(s) ? near(num(a), f(z[1])) : near(f(num(a)), z[0]); };
+  FX['3I2-3'] = (q, a) => near(QF(q)(num(a)), N1(q.split('関係があります。')[1])[0]);
+  FX['3I3-2'] = (q) => { const f = QF(q), v = N1(q)[0]; for (let x = 1; x < 99; x++) if (near(f(x), v * x)) return /何m/.test(q) ? v * x : x; return false; };
+  for (const id of ['1I', '2H', '3I']) for (const lv of [1, 2, 3]) UNIT_BY_ID[id].types[lv].forEach((name, t) => {
+    const seen = new Set();
+    for (let s = 0; s < 150; s++) {
+      const p = makeProblem(id, lv, t, null, [s, 93], { int: true }, null), q = plain(p.q), key = `${id}${lv}-${t}`;
+      seen.add(p.q);
+      let w; try { w = FX[key](q, p.at, p.q); } catch (e) { w = e.message; }
+      check(w === true || (typeof w === 'number' && near(w, num(p.at))), `${key} ${name}：${q} ⇒ ${p.at}（検算：${w}）`);
+    }
+    check(seen.size >= 20, `${id} LV${lv} ${name}：ちがう問題が ${seen.size}通りしかありません`);
   });
 }
 

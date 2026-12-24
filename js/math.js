@@ -59,6 +59,7 @@ class Q {
   get isZero() { return this.n === 0; }
   eq(o) { o = Q.of(o); return this.n === o.n && this.d === o.d; }
   valueOf() { return this.n / this.d; }
+  toString() { return String(this.n / this.d); } // 文の中に数として書くとき
 }
 
 /* ---------- HTML 部品（TXT=true のときは採点用のテキストを出力） ---------- */
