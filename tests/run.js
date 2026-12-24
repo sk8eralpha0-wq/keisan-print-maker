@@ -22,9 +22,9 @@ const N = FULL ? 150 : 25;
 const ctx = { console };
 vm.createContext(ctx);
 const src = FILES.map(f => fs.readFileSync(path.join(ROOT, 'js', f + '.js'), 'utf8')).join('\n;\n') +
-  '\n;Object.assign(this, { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput });';
+  '\n;Object.assign(this, { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, tnList, syncTn, scaleTn, typeBit, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput });';
 vm.runInContext(src, ctx, { filename: 'app-scripts.js' });
-const { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput } = ctx;
+const { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, tnList, syncTn, scaleTn, typeBit, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput } = ctx;
 
 /* ---------- 結果の記録 ---------- */
 const results = [];
@@ -229,6 +229,36 @@ const slotsKey = (st) => JSON.stringify(buildSlots(st));
   const nextVer = (RULE_VER + 1).toString(36).toUpperCase();
   for (const bad of ['', 'abc', '1TG-A5-AAAAA', 'MTG-A3C3I3N3P3R3-K2Q9X', 'RTG-A1B2-K2Q9X', `1TG${nextVer}-A5-AAAAA`, '1TG1-$5-AAAAA', '1TG1-A0-AAAAA', '4TG1-A5-AAAAA'])
     check(!fromCode(bad), `不正なコード「${bad}」を受け付けてしまいます`);
+}
+
+/* ---------- 型ごとの問題数 ---------- */
+section('型ごとの問題数');
+{
+  const rnd = lcg(77), pick = (n) => Math.floor(rnd() * n), us = UNITS.filter(u => !u.drill);
+  const tally = (ss, id) => { const m = {}; for (const s of ss) if (s.u === id) m[s.l + '-' + s.t] = (m[s.l + '-' + s.t] || 0) + 1; return m; };
+  const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+  for (let k = 0; k < 400; k++) {
+    const st = { ...baseState(), tn: {}, level: ['1', '2', '3', 'M'][pick(4)], order: rnd() < 0.5 ? 'G' : 'S', seed: 1 + pick(36 ** 5 - 2) };
+    let room = MAX_TOTAL;
+    for (const u of [us[k % us.length], us[pick(us.length)], us[pick(us.length)]]) {
+      if (st.counts[u.id] || !room) continue;
+      const lv = st.level === 'M' ? 0 : +st.level, m = {}; let sum = 0;
+      for (let i = 0; i < 1 + pick(5) && room; i++) { const l = lv || 1 + pick(3), key = l + '-' + pick(u.types[l].length); if (m[key]) continue; m[key] = 1 + pick(k % 9 ? Math.min(room, 11) : room); sum += m[key]; room -= m[key]; }
+      st.tn[u.id] = m; st.counts[u.id] = sum;
+      if (u.terms && rnd() < 0.4) st.terms[u.id] = 1 + pick((1 << (u.terms.max - u.terms.min + 1)) - 1);
+    }
+    if (room > 5) for (const u of [us[pick(us.length)]]) if (!st.counts[u.id]) st.counts[u.id] = 1 + pick(5); // 均等の単元もまぜる
+    const code = toCode(st), back = fromCode(code), ss = buildSlots(st);
+    for (const id of Object.keys(st.tn)) check(same(tally(ss, id), st.tn[id]), code + '：' + id + ' の型ごとの問題数がちがいます');
+    check(back && same(back.counts, st.counts) && Object.keys(st.tn).every(id => same(back.tn[id], st.tn[id])), code + '：読み直すと型ごとの問題数が変わります');
+    if (back) { check(toCode({ ...st, ...back }) === code && slotsKey({ ...st, ...back }) === slotsKey(st), code + '：読み直すと並びが変わります'); }
+    if (k < 40) { const a = buildProblems(st), b = buildProblems({ ...st, ...back }); check(a.length === ss.length && a.every((p, i) => p.q === b[i].q && p.form !== 'none'), code + '：同じ問題になりません'); }
+    const id = Object.keys(st.tn)[0], c = structuredClone(st), N = 1 + pick(40); c.counts[id] = N; syncTn(c);
+    check(tnList(c, UNIT_BY_ID[id]).reduce((x, y) => x + y.n, 0) === N && Object.keys(c.tn[id]).every(x => st.tn[id][x]), code + '：合計を ' + N + '問に変えたときの配分が合いません');
+  }
+  check(same(scaleTn([{ l: 1, t: 0, n: 3 }, { l: 1, t: 1, n: 10 }], 26), { '1-0': 6, '1-1': 20 }), '比を保って2倍にできません');
+  const lvc = { ...baseState(), level: '2', counts: { A: 5 }, tn: { A: { '1-0': 5 } } }; check(syncTn(lvc)[0] === 'A' && !lvc.tn.A && lvc.counts.A === 5, 'レベルに合わない指定が残ります');
+  for (const bad of ['1TGA-A_-AAAAA', '1TGA-A_0-AAAAA', '1TGA-A_00-AAAAA', '1TGA-A_Z3-AAAAA', '1TGA-A_03*04-AAAAA', '1TGA-A_0Z*1Z-AAAAA', '1TGA-A-AAAAA']) check(!fromCode(bad), '不正なコード「' + bad + '」を受け付けてしまいます');
 }
 
 /* ---------- 3b. A/B版（同じ型の並びで数だけちがう） ---------- */

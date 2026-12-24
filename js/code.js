@@ -58,8 +58,36 @@ function fullMask(u, ver = RULE_VER) {
   return m;
 }
 const maskOf = (st, u) => (st.types[u.id] ?? fullMask(u, st.ver || RULE_VER));
+/** 型ごとの問題数の指定。st.tn[単元] = { 'レベル-型番号': 問題数 }。なければ null（型をまんべんなく出す）。
+ *  指定があるとき、st.counts[単元] はその合計にそろえておく（syncTn） */
+function tnList(st, u) {
+  const m = !u.drill && st.tn && st.tn[u.id]; if (!m) return null;
+  const out = [];
+  for (const l of LVS) u.types[l].forEach((_, t) => { const n = Math.floor(+m[`${l}-${t}`]) || 0; if (n > 0) out.push({ l, t, n }); });
+  return out.length ? out : null;
+}
+const tnSum = (l) => (l || []).reduce((s, x) => s + x.n, 0);
+/** 比をなるべく変えずに、合計を total にする（端数は大きい順に1問ずつ） */
+function scaleTn(list, total) {
+  const S = tnSum(list), a = list.map((x, i) => { const v = x.n * total / S; return { ...x, i, n: Math.floor(v), r: v - Math.floor(v) }; });
+  let left = total - tnSum(a);
+  for (const x of [...a].sort((p, q) => q.r - p.r || p.i - q.i)) { if (left <= 0) break; x.n++; left--; }
+  return Object.fromEntries(a.filter(x => x.n > 0).map(x => [`${x.l}-${x.t}`, x.n]));
+}
+/** 単元の問題数やレベルが変わったあとに、型ごとの指定をそれに合わせる。レベルに合わなくなって外した単元を返す */
+function syncTn(st) {
+  const off = [];
+  for (const id of Object.keys(st.tn || {})) {
+    const u = UNIT_BY_ID[id], l = u && tnList(st, u), n = st.counts[id] || 0;
+    if (l && n && st.level !== 'M' && l.some(x => x.l !== +st.level)) { delete st.tn[id]; off.push(id); }
+    else if (!l ? n > 0 : !n) delete st.tn[id]; // 0問どうしなら、入力の途中なので残す
+    else if (l && tnSum(l) !== n) st.tn[id] = scaleTn(l, n);
+  }
+  return off;
+}
 function enabledTypes(st, u, lv) {
   if (u.drill) return [0];
+  const tn = tnList(st, u); if (tn) return tn.filter(x => x.l === lv).map(x => x.t);
   const m = maskOf(st, u);
   return u.types[lv].map((_, t) => t).filter(t => (m >> typeBit(u, lv, t)) & 1);
 }
@@ -76,6 +104,7 @@ const cfgOf = (st, u) => (u.drill ? { ...drillDefaults(u), ...(st.cfgs[u.id] || 
 /* ---------- コード（プリントを再現する文字列） ----------
  *  通常:   {lv}{T|F}{G|S}{版}-{単元.単元...}-{シード}[~番号.回数,...]
  *          単元 = 記号 + 問題数(36進) [+ *項の数の選択] [+ _型の選択 または _特化練習の条件]
+ *          型ごとに問題数を決めたとき：単元 = 記号 [+ *項の数の選択] + _型の番号と問題数*型の番号と問題数…（例：0E_03*1A ＝ 3問と10問）
  *  再練習: R{T|F}G{版}-{記号 レベル 型 [X個数] [*項の数] [_条件]...}-{シード}
  *  例：1TG1-A5.B5-7KQ2P（中1 LV1・整数のみ・単元順・版1）、1TG7-0A5.0J5-7KQ2P（小学校の単元）
  *  B〜D版：シードのあとに -B / -C / -D（例：1TG1-A5.B5-7KQ2P-B）。A版と同じ型の並びで、数だけがちがう
@@ -113,7 +142,9 @@ function toCode(st, v = st.variant || 0) {
       if (u.drill) { const c = encodeCfg(u, cfgOf(st, u)); if (c !== encodeCfg(u, drillDefaults(u))) tok = '_' + c; }
       else if (maskOf(st, u) !== fullMask(u, st.ver || RULE_VER)) tok = '_' + maskOf(st, u).toString(36).toUpperCase();
       const tm = termList(st, u) ? '*' + (st.terms[u.id] & termMaskFull(u)).toString(36).toUpperCase() : '';
-      ents.push(u.id + n.toString(36).toUpperCase() + tm + tok);
+      const tn = tnList(st, u);
+      if (tn) ents.push(u.id + tm + '_' + tn.map(x => (typeBit(u, x.l, x.t).toString(36) + x.n.toString(36)).toUpperCase()).join('*'));
+      else ents.push(u.id + n.toString(36).toUpperCase() + tm + tok);
     }
   }
   let code = `${head}${(st.ver || RULE_VER).toString(36).toUpperCase()}-${ents.join('.') || '0'}-${st.seed.toString(36).toUpperCase().padStart(5, '0')}`;
@@ -122,13 +153,24 @@ function toCode(st, v = st.variant || 0) {
   if (rr.length) code += '~' + rr.join(',');
   return code;
 }
+/** 「型の番号＋問題数」の並びを { 'レベル-型番号': 問題数 } に直す。読めなければ null */
+function decodeTn(u, tok, ver) {
+  const at = {}, m = {}; let sum = 0;
+  for (const l of LVS) u.types[l].forEach((_, t) => { if (typeSince(u, l, t) <= ver) at[typeBit(u, l, t)] = `${l}-${t}`; });
+  for (const e of tok.split('*')) {
+    const x = /^([0-9A-Z])([0-9A-Z]{1,2})$/.exec(e), k = x && at[parseInt(x[1], 36)], n = x ? parseInt(x[2], 36) : 0;
+    if (!k || !(n > 0) || m[k]) return null;
+    m[k] = n; sum += n;
+  }
+  return sum <= MAX_TOTAL ? m : null;
+}
 function fromCode(code) {
   const m = String(code).trim().toUpperCase().replace(/\s+/g, '').match(/^([123MR])([TF])([GS])([1-9A-Z])-([0-9A-Z._*]+)-([0-9A-Z]{1,7})(?:-([B-J]))?(?:~([0-9.,]+))?$/);
   if (!m) return null;
   const [, lv, f, ord, vs, spec, seed, vl, rr] = m;
   const ver = parseInt(vs, 36);
   if (ver > RULE_VER) return null; // これより新しい版のコード
-  const out = { ver, variant: vl ? VLETTERS.indexOf(vl) : 0, intOnly: f === 'T', order: ord, seed: parseInt(seed, 36), rerolls: {}, counts: {}, types: {}, cfgs: {}, terms: {}, retry: null, level: lv === 'R' ? '1' : lv };
+  const out = { ver, variant: vl ? VLETTERS.indexOf(vl) : 0, intOnly: f === 'T', order: ord, seed: parseInt(seed, 36), rerolls: {}, counts: {}, types: {}, cfgs: {}, terms: {}, tn: {}, retry: null, level: lv === 'R' ? '1' : lv };
   const ents = spec.split('.');
   if (spec !== '0') {
     if (lv === 'R') out.retry = [];
@@ -149,12 +191,17 @@ function fromCode(code) {
       } else {
         // 単元の記号は1文字（中学）か、数字＋1文字（小学校。例：0A）
         const il = /^\d/.test(h || '') ? 2 : 1;
-        const u = UNIT_BY_ID[(h || '').slice(0, il)], n = parseInt((h || '').slice(il), 36);
+        const u = UNIT_BY_ID[(h || '').slice(0, il)];
+        let n = parseInt((h || '').slice(il), 36);
+        if (u && !u.drill && h.length === il && tok) { // 型ごとの問題数
+          const m = decodeTn(u, tok, ver); if (!m) return null;
+          out.tn[u.id] = m; n = tnSum(tnList(out, u));
+        }
         if (!u || !(n > 0)) return null;
         out.counts[u.id] = Math.min(MAX_TOTAL, n);
         if (nt && u.terms) { const tm = parseInt(nt, 36) & termMaskFull(u); if (tm) out.terms[u.id] = tm; }
         if (tok && u.drill) out.cfgs[u.id] = decodeCfg(u, tok);
-        else if (tok) { const mk = parseInt(tok, 36) & fullMask(u, ver); if (mk) out.types[u.id] = mk; }
+        else if (tok && !out.tn[u.id]) { const mk = parseInt(tok, 36) & fullMask(u, ver); if (mk) out.types[u.id] = mk; }
       }
     }
   }
@@ -173,15 +220,16 @@ function buildSlots(st) {
     const n = st.counts[u.id] || 0;
     const bags = {}, tl = termList(st, u);
     let tbag = [];
+    const tn = tnList(st, u), fixed = tn && tn.flatMap(x => Array.from({ length: x.n }, () => x)); // 型ごとの問題数が決まっているとき
     for (let i = 0; i < n; i++) {
-      let l = st.level === 'M' ? 0 : +st.level;
+      let l = fixed ? fixed[i % fixed.length].l : st.level === 'M' ? 0 : +st.level;
       if (!l) { const ls = LVS.filter(x => enabledTypes(st, u, x).length); l = rng.pick(ls.length ? ls : LVS); }
       // 選んだ型をまんべんなく出す
-      if (!bags[l] || !bags[l].length) {
+      if (!fixed && (!bags[l] || !bags[l].length)) {
         let ts = enabledTypes(st, u, l); if (!ts.length) ts = u.types[l].map((_, t) => t);
         bags[l] = rng.shuffle([...ts]);
       }
-      const slot = { u: u.id, l, t: bags[l].pop(), cfg: cfgOf(st, u) };
+      const slot = { u: u.id, l, t: fixed ? fixed[i % fixed.length].t : bags[l].pop(), cfg: cfgOf(st, u) };
       // 項の数を選んだときは、選んだ数をまんべんなく
       if (tl) { if (!tbag.length) tbag = tl.length > 1 ? rng.shuffle([...tl]) : [...tl]; slot.n = tbag.pop(); }
       slots.push(slot);

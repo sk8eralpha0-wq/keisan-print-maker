@@ -805,3 +805,11 @@ body.view-e:not(.is-empty) .exp-only { display: inline-flex !important; }
 .ans-guard { border: 1.5px solid #d9822b; background: #fff7ec; border-radius: 10px; padding: 10px 12px; margin: 10px 0; font-size: 14px; } .ans-guard[hidden] { display: none; } .ans-guard .radios { margin-top: 6px; }
 .sh .ansmark { display: none; } body.show-ans .sh .ansmark { display: inline-block; color: var(--red); border-color: var(--red); }
 .gsvg[style] .gt { font-size: calc(8px * var(--z)); } .gsvg[style] .gv { font-size: calc(8.5px * var(--z)); } .gsvg[style] .gc { stroke-width: calc(1.5px * var(--z)); } .gsvg[style] .gx { stroke-width: calc(.95px * var(--z)); }
+
+/* ---------- 型ごとの問題数 ---------- */
+.tnsw { margin-bottom: 2px; } .tnl { display: flex; flex-direction: column; gap: 3px; } .tnl .tlv { padding-top: 6px; }
+.tnr { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; line-height: 1.35; color: var(--muted); padding: 2px 0; } .tnr.on { color: inherit; font-weight: 600; }
+.tnr .stepper { flex: none; } .tnr .stepper button:disabled { opacity: .3; cursor: default; } .unit .tnr:not(.on) .stepper input.cnt { color: #b0b6c3; } .unit .tnr.on .stepper input.cnt { color: var(--accent); }
+.uopts .tnsw + .tnote { padding-left: 0; }
+/* 型ごとに決めるとコードが長くなるので、折り返せるようにする */
+.code-chip { min-width: 0; max-width: 100%; } .code-chip b { min-width: 0; overflow-wrap: anywhere; } .sf { gap: 4mm; } .sf span:first-child { min-width: 0; overflow-wrap: anywhere; } .sf span:last-child { flex: none; } .sh-fields { min-width: 0; } .sh-fields .fcode { min-width: 0; font-size: 8.5pt; color: #555; overflow-wrap: anywhere; } .code-chip { white-space: normal; }

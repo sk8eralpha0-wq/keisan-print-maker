@@ -29,7 +29,7 @@ const DEFAULT = {
   counts: {},
   level: '1', intOnly: true, order: 'G',
   cols: 2, space: 'b', paperSet: false, paperVer: 0, title: '計算プリント', ptitle: '', ptFor: [], keepTitle: false, meta: true, expDetail: false, score: true, showAns: false,
-  types: {}, cfgs: {}, terms: {},
+  types: {}, cfgs: {}, terms: {}, tn: {},
   seed: 0, ver: RULE_VER, rerolls: {}, retry: null, variant: 0, variants: 1, step: null, stepTip: true,
   grade: 1, view: 'q', print: { q: true, a: true, e: false },
 };
@@ -53,7 +53,7 @@ function load() {
   if (st.paperVer !== 1 || st.paperSet) Object.assign(st, { cols: 2, space: 'b', paperSet: false, paperVer: 1 });
   // 開いたときは、単元を何も選んでいない状態から始める（前回の選択・ステップ・類題は持ちこさない。用紙やレベルの設定は残す）
   // 共有リンク・保存したリンク（#c=…）で開いたときは、このあと applyHash がその選択を入れる
-  Object.assign(st, { counts: {}, types: {}, cfgs: {}, terms: {}, retry: null, step: null, rerolls: {}, variant: 0, title: DEFAULT.title, ptitle: '', ptFor: [], showAns: false });
+  Object.assign(st, { counts: {}, types: {}, cfgs: {}, terms: {}, tn: {}, retry: null, step: null, rerolls: {}, variant: 0, title: DEFAULT.title, ptitle: '', ptFor: [], showAns: false });
   for (const id of Object.keys(st.counts)) if (!UNIT_BY_ID[id]) delete st.counts[id];
   if (st.retry && st.retry.some(x => !UNIT_BY_ID[x.u])) st.retry = null;
   // 題名は入力しない（ステップ・おすすめセット・類題では自動でつく）。以前に入力した題名は戻す
@@ -90,7 +90,7 @@ function header(kind, S) {
          <div class="f">日付 <span class="u" style="width:9mm"></span>月<span class="u" style="width:9mm"></span>日</div>
          <div class="f">名前 <span class="u" style="width:48mm"></span></div>
        </div>`
-    : `<div class="sh-fields"><div class="f" style="font-size:8.5pt;color:#555">コード ${code}</div></div>`;
+    : `<div class="sh-fields"><div class="fcode">コード ${code}</div></div>`;
   const marks = ({ q: '<span class="kind ansmark">答え入り</span>', a: '<span class="kind">解答</span>', e: '<span class="kind">解説</span>' }[kind]) + (S.label ? `<span class="vlabel">${S.label}</span>` : '');
   // 題名（先生が入れたときだけ）。学年・レベルを出さない設定なら問題数だけ
   const ttl = state.ptitle ? `<span class="ptitle">${esc(state.ptitle)}</span>` : '';
@@ -407,6 +407,14 @@ function typeChips(u) {
       '</div></div>';
   }).join('');
 }
+/** 型ごとの問題数を決める欄 */
+function typeCounts(u) {
+  const lvs = visibleLevels(), m = state.tn[u.id] || {};
+  return lvs.map(lv => `<div class="tnl">${lvs.length > 1 ? `<span class="tlv">LV${lv}</span>` : ''}` + u.types[lv].map((name, t) => {
+    const k = `${lv}-${t}`, n = m[k] || 0;
+    return `<div class="tnr ${n ? 'on' : ''}"><span>${esc(name)}</span><div class="stepper sm"><button data-act="tnd" data-k="${k}" aria-label="${esc(name)}を1問減らす" ${n ? '' : 'disabled'}>−</button><input class="cnt tcnt" type="number" min="0" max="${MAX_TOTAL}" value="${n}" inputmode="numeric" data-k="${k}" aria-label="${esc(name)}の問題数"><button data-act="tni" data-k="${k}" aria-label="${esc(name)}を1問増やす">＋</button></div></div>`;
+  }).join('') + '</div>').join('');
+}
 function termChips(u) {
   const T = u.terms, m = (state.terms[u.id] || 0) & termMaskFull(u);
   const chips = [];
@@ -435,12 +443,16 @@ function unitItem(u) {
     const lvs = visibleLevels();
     const all = lvs.reduce((s, l) => s + u.types[l].length, 0), on = lvs.reduce((s, l) => s + enabledTypes(state, u, l).length, 0);
     const tl = u.terms ? termList(state, u) : null;
+    const byN = !!(state.tn && state.tn[u.id]);
     if (all > 1 || u.terms) {
       const tlab = tl ? `${tl.length > 2 ? `${tl[0]}〜${tl[tl.length - 1]}` : tl.join('・')}${u.terms.unit}` : '';
-      const lab = [on < all ? `型 ${on}/${all}` : '', tlab].filter(Boolean).join('・') || (u.terms ? '型・数を選ぶ' : '型を選ぶ');
-      tbtn = `<button class="tbtn ${open ? 'open' : ''} ${on < all || tl ? 'part' : ''}" data-act="exp" aria-expanded="${open}" title="出す問題の型${u.terms ? 'や数の個数' : ''}をしぼります">${lab}</button>`;
+      const lab = [byN ? '型ごとに指定' : on < all ? `型 ${on}/${all}` : '', tlab].filter(Boolean).join('・') || (u.terms ? '型・数を選ぶ' : '型を選ぶ');
+      tbtn = `<button class="tbtn ${open ? 'open' : ''} ${byN || on < all || tl ? 'part' : ''}" data-act="exp" aria-expanded="${open}" title="出す問題の型${u.terms ? 'や数の個数' : ''}をしぼったり、型ごとの問題数を決めたりします">${lab}</button>`;
       const tnote = on === all ? '押した型だけにしぼります（続けて押すと、型を足せます）' : `${on}種類の型から出します`;
-      if (open) body = `<div class="uopts"><p class="tnote">${tnote}</p>${typeChips(u)}<div class="tfoot"><button class="link" data-act="tall" ${on === all ? 'disabled' : ''}>すべての型にもどす</button></div>${u.terms ? termChips(u) : ''}<div class="tfoot"><button class="link" data-act="exp">閉じる</button></div></div>`;
+      const how = all > 1 ? `<div class="seg small tnsw" role="group" aria-label="問題数の決め方"><button data-act="tnoff" class="${byN ? '' : 'on'}" aria-pressed="${!byN}">均等に出す</button><button data-act="tnon" class="${byN ? 'on' : ''}" aria-pressed="${byN}">型ごとに決める</button></div>` : '';
+      const pick = byN ? `<p class="tnote">この単元は合計 <b>${n}問</b>${state.level === 'M' ? '' : '。レベルを MIX にすると、LV1〜3 の型をまぜて決められます'}</p>${typeCounts(u)}`
+        : `<p class="tnote">${tnote}</p>${typeChips(u)}<div class="tfoot"><button class="link" data-act="tall" ${on === all ? 'disabled' : ''}>すべての型にもどす</button></div>`;
+      if (open) body = `<div class="uopts">${how}${pick}${u.terms ? termChips(u) : ''}<div class="tfoot"><button class="link" data-act="exp">閉じる</button></div></div>`;
     }
   }
   return `<li class="unit ${n ? 'on' : ''} ${open ? 'open' : ''}" data-u="${u.id}">
@@ -459,7 +471,7 @@ function renderPanel() {
   });
   $('#unitsHint').textContent = state.grade === 0
     ? 'テーマをしぼった練習です。「条件を選ぶ」で、演算・数の種類・個数などを細かく決められます。'
-    : '単元名を押すと選択／解除できます。「型を選ぶ」で、出す問題の形をしぼれます。';
+    : '単元名を押すと選択／解除できます。「型を選ぶ」で、出す問題の形をしぼったり、型ごとの問題数を決めたりできます。';
   $('#panel').dataset.mode = state.mode;
   $$('#modeTabs button').forEach(b => b.classList.toggle('on', b.dataset.m === state.mode));
   const elem = state.grade === G_ELEM, cnt = (ids) => ids.reduce((s, id) => s + (state.counts[id] || 0), 0);
@@ -673,9 +685,11 @@ function changeSettings(fn, fresh = false) {
   state.step = null; // ステップ以外の方法で条件を変えたら、ステップ学習の表示は外す
   if (/^ステップ\d+　/.test(state.title) || PRESETS.some(p => (p.title || p.name) === state.title)) state.title = DEFAULT.title; // ステップの題名も外す（ステップを選び直すときは goStep が付け直す）
   fn();
+  const off = syncTn(state);
   state.retry = null; settleTitle(before, fresh);
   state.ver = RULE_VER; // 条件を変えたら最新の版で作る
   update({ resetRerolls: true });
+  if (off.length) toast('レベルを変えたので、型ごとの問題数の指定を外しました', '元に戻す', undo);
 }
 
 /* ---------- 元に戻す ---------- */
@@ -759,12 +773,41 @@ $('#logClear').addEventListener('click', () => {
   localStorage.removeItem(LKEY); openLog(); toast('学習の記録を消しました');
 });
 
+/** 型 k の問題数を v にする。合計が40問をこえる分は入れない */
+function setTypeCount(id, k, v, act = '') {
+  const old = state.tn[id][k] || 0, max = old + MAX_TOTAL - total();
+  v = Math.max(0, Math.floor(v || 0));
+  if (v > max) { v = max; toast(`合計は${MAX_TOTAL}問までです${act ? '' : `（この型は${max}問まで）`}`); }
+  if (v !== old) changeSettings(() => {
+    if (v) state.tn[id][k] = v; else delete state.tn[id][k];
+    const s = tnSum(tnList(state, UNIT_BY_ID[id])); if (s) state.counts[id] = s; else delete state.counts[id];
+  }); else renderPanel();
+  const el = $(`#units .unit[data-u="${id}"] ${act ? `[data-act="${act}"]` : '.tcnt'}[data-k="${k}"]`); // 続けて押せるように、同じボタンにもどす
+  if (act && el && !el.disabled) el.focus({ preventScroll: true });
+}
 $('#units').addEventListener('click', (e) => {
   const btn = e.target.closest('button'); if (!btn || !btn.closest('.unit')) return;
   const id = btn.closest('.unit').dataset.u, u = UNIT_BY_ID[id], n = state.counts[id] || 0, act = btn.dataset.act;
   const room = MAX_TOTAL - total();
-  if (!n && room <= 0 && ['toggle', 'type', 'tall', 'term', 'optm', 'optr', 'optb'].includes(act)) { toast(`合計は${MAX_TOTAL}問までです。ほかの単元を減らしてから選んでください`); return; }
+  if (!n && room <= 0 && ['toggle', 'type', 'tall', 'term', 'tnon', 'tni', 'optm', 'optr', 'optb'].includes(act)) { toast(`合計は${MAX_TOTAL}問までです。ほかの単元を減らしてから選んでください`); return; }
   if (act === 'exp') { expanded.has(id) ? expanded.delete(id) : expanded.add(id); renderPanel(); return; }
+  if (act === 'tnon' || act === 'tnoff') {
+    if ((act === 'tnon') === !!state.tn[id]) return;
+    changeSettings(() => {
+      if (act === 'tnon') { // 今のプリントと同じ内訳から始める
+        if (!state.counts[id]) state.counts[id] = Math.max(1, Math.min(firstN(4), room));
+        const m = {};
+        for (const s of buildSlots({ ...state, retry: null, counts: { [id]: state.counts[id] } })) m[`${s.l}-${s.t}`] = (m[`${s.l}-${s.t}`] || 0) + 1;
+        state.tn[id] = m; delete state.types[id];
+      } else { // 選んでいた型はそのままで、均等にもどす
+        const mk = (tnList(state, u) || []).reduce((s, x) => s | (1 << typeBit(u, x.l, x.t)), 0);
+        delete state.tn[id];
+        if (mk && mk !== fullMask(u)) state.types[id] = mk; else delete state.types[id];
+      }
+    });
+    return;
+  }
+  if (act === 'tni' || act === 'tnd') { setTypeCount(id, btn.dataset.k, (state.tn[id][btn.dataset.k] || 0) + (act === 'tni' ? 1 : -1), act); return; }
   if (act === 'type' || act === 'tall') {
     let m = maskOf(state, u);
     if (act === 'tall') m = fullMask(u);
@@ -828,11 +871,11 @@ $('#modeTabs').addEventListener('click', (e) => {
 });
 /** 単元の選択を解除する（ids がなければすべて）。まちがえて押したときのために「元に戻す」を出す */
 function clearCounts(ids) {
-  const before = { ...state.counts };
+  const before = { ...state.counts }, tn = structuredClone(state.tn);
   const n = Object.entries(before).filter(([id, v]) => v && (!ids || ids.includes(id))).length;
   if (!n) return;
   changeSettings(() => { state.counts = ids ? Object.fromEntries(Object.entries(before).filter(([id]) => !ids.includes(id))) : {}; });
-  toast(`${n}単元の選択を解除しました`, '元に戻す', () => changeSettings(() => { state.counts = before; }));
+  toast(`${n}単元の選択を解除しました`, '元に戻す', () => changeSettings(() => { state.counts = before; state.tn = tn; }));
 }
 $('#btnClear').addEventListener('click', () => clearCounts(null));
 $('#btnClearView').addEventListener('click', () => clearCounts(visibleUnits().map(u => u.id)));
@@ -901,6 +944,7 @@ $('#btnPaper').addEventListener('click', () => {
 $('#units').addEventListener('focusin', (e) => { if (e.target.classList.contains('cnt')) e.target.select(); });
 $('#units').addEventListener('keydown', (e) => { if (e.target.classList.contains('cnt') && e.key === 'Enter') e.target.blur(); });
 $('#units').addEventListener('change', (e) => {
+  if (e.target.classList.contains('tcnt')) { setTypeCount(e.target.closest('.unit').dataset.u, e.target.dataset.k, +e.target.value); return; }
   if (!e.target.classList.contains('cnt')) return;
   const id = e.target.closest('.unit').dataset.u, n = state.counts[id] || 0;
   let v = Math.max(0, Math.floor(+e.target.value || 0));
@@ -1111,7 +1155,7 @@ function renderFavs() {
   $('#favs').innerHTML = favs().map((f, i) =>
     `<span class="fav ${f.kind === 'print' ? 'fixed' : ''}"><button data-i="${i}" title="${esc(f.desc)}${f.kind === 'print' ? '（いつも同じ問題）' : '（開くたびに新しい問題）'}">${f.kind === 'print' ? '<i class="pin">同</i>' : ''}${esc(f.name)}</button><button class="x" data-x="${i}" aria-label="${esc(f.name)}を削除">×</button></span>`).join('');
 }
-const favSettings = () => ({ counts: state.counts, types: state.types, cfgs: state.cfgs, terms: state.terms, level: state.level, intOnly: state.intOnly, order: state.order, cols: state.cols, space: state.space, title: state.title, ptitle: state.ptitle, meta: state.meta, score: state.score, variants: state.variants });
+const favSettings = () => ({ counts: state.counts, types: state.types, cfgs: state.cfgs, terms: state.terms, tn: state.tn, level: state.level, intOnly: state.intOnly, order: state.order, cols: state.cols, space: state.space, title: state.title, ptitle: state.ptitle, meta: state.meta, score: state.score, variants: state.variants });
 $('#btnFavSave').addEventListener('click', () => {
   if (!total() && !state.retry) { toast('単元を選んでから保存してください'); return; }
   $('#favName').value = `${state.title} ${problems.length}問`.slice(0, 20);
@@ -1140,7 +1184,7 @@ function openFav(f) {
     else toast('このお気に入りは開けませんでした');
     return;
   }
-  changeSettings(() => { Object.assign(state, { types: {}, cfgs: {}, terms: {}, variants: 1, ptitle: '', meta: true, paperSet: false }, structuredClone(f.s)); state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0; });
+  changeSettings(() => { Object.assign(state, { types: {}, cfgs: {}, terms: {}, tn: {}, variants: 1, ptitle: '', meta: true, paperSet: false }, structuredClone(f.s)); state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0; });
   toast(`「${f.name}」を読み込みました（問題は新しく作成）`);
 }
 $('#favs').addEventListener('click', (e) => {
