@@ -22,9 +22,9 @@ const N = FULL ? 150 : 25;
 const ctx = { console };
 vm.createContext(ctx);
 const src = FILES.map(f => fs.readFileSync(path.join(ROOT, 'js', f + '.js'), 'utf8')).join('\n;\n') +
-  '\n;Object.assign(this, { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput });';
+  '\n;Object.assign(this, { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput });';
 vm.runInContext(src, ctx, { filename: 'app-scripts.js' });
-const { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput } = ctx;
+const { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput } = ctx;
 
 /* ---------- 結果の記録 ---------- */
 const results = [];
@@ -544,6 +544,19 @@ section('作図と投影図の検算');
   });
 }
 
+/* ---------- グラフの図と出題が合っているか ---------- */
+section('グラフの範囲');
+for (const id of ['1A', '1B', '2A', '3A']) for (const lv of [1, 2, 3]) UNIT_BY_ID[id].types[lv].forEach((name, t) => {
+  for (let s = 0; s < 80; s++) {
+    const p = makeProblem(id, lv, t, null, [s, 53], { int: true }, null), tag = id + ' LV' + lv + ' ' + name + ' #' + s;
+    if (!p.fig) continue;
+    const [, vx, vy, vw, vh] = p.fig.match(/viewBox="(-?[\d.]+) (-?[\d.]+) ([\d.]+) ([\d.]+)"/).map(Number), d = [...p.fig.matchAll(/class="gd" cx="(-?[\d.]+)" cy="(-?[\d.]+)"/g)].map(m => [+m[1], +m[2]]);
+    check(d.every(q => q[0] >= 0 && q[1] >= 0 && q[0] <= vw + vx && q[1] <= vh + vy), tag + ': 答えに使う点が図の外にあります');
+    if (/かく|読む|見て式|グラフの式/.test(name)) check(d.some(q => q[0] % 10 === 0 && q[1] % 10 === 0), tag + ': 目もりがちょうど読める点がありません');
+    if (name === '反比例のグラフをかく') check(d.length >= 6 && d.every(q => q[0] % 10 === 0 && q[1] % 10 === 0), tag + ': 目もりの点が片側3つより少ないです（' + d.length + '）');
+  }
+});
+
 /* ---------- 3b-2. 学ぶ順 ---------- */
 section('学ぶ順');
 {
@@ -561,6 +574,8 @@ section('学ぶ順');
 
 /* ---------- 3c. おすすめセット ---------- */
 section('おすすめセット');
+for (const p of PRESETS) check(presetCats(p).length > 0 && presetCats(p).every(c => PRESET_CATS.some(x => x[0] === c)), `${p.name}: 分野がありません`);
+for (const id of UNITS.filter(u => /文章題/.test(u.name)).map(u => u.id)) check(presetCats({ units: { [id]: 1 } }).includes('word'), `${id}: 文章題の分野に入っていません`);
 for (const pr of PRESETS) {
   let st = null;
   try { st = { ...baseState(), ...presetState(pr) }; } catch (e) { check(false, e.message); continue; }

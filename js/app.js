@@ -28,7 +28,7 @@ const ELEM_GROUPS = [
 const DEFAULT = {
   counts: {},
   level: '1', intOnly: true, order: 'G',
-  cols: 2, space: 'b', paperSet: false, paperVer: 0, title: '計算プリント', ptitle: '', meta: true, expDetail: false, score: true, showAns: false,
+  cols: 2, space: 'b', paperSet: false, paperVer: 0, title: '計算プリント', ptitle: '', ptFor: [], keepTitle: false, meta: true, expDetail: false, score: true, showAns: false,
   types: {}, cfgs: {}, terms: {},
   seed: 0, ver: RULE_VER, rerolls: {}, retry: null, variant: 0, variants: 1, step: null, stepTip: true,
   grade: 1, view: 'q', print: { q: true, a: true, e: false },
@@ -53,7 +53,7 @@ function load() {
   if (st.paperVer !== 1 || st.paperSet) Object.assign(st, { cols: 2, space: 'b', paperSet: false, paperVer: 1 });
   // 開いたときは、単元を何も選んでいない状態から始める（前回の選択・ステップ・類題は持ちこさない。用紙やレベルの設定は残す）
   // 共有リンク・保存したリンク（#c=…）で開いたときは、このあと applyHash がその選択を入れる
-  Object.assign(st, { counts: {}, types: {}, cfgs: {}, terms: {}, retry: null, step: null, rerolls: {}, variant: 0, title: DEFAULT.title, ptitle: '' });
+  Object.assign(st, { counts: {}, types: {}, cfgs: {}, terms: {}, retry: null, step: null, rerolls: {}, variant: 0, title: DEFAULT.title, ptitle: '', ptFor: [], showAns: false });
   for (const id of Object.keys(st.counts)) if (!UNIT_BY_ID[id]) delete st.counts[id];
   if (st.retry && st.retry.some(x => !UNIT_BY_ID[x.u])) st.retry = null;
   // 題名は入力しない（ステップ・おすすめセット・類題では自動でつく）。以前に入力した題名は戻す
@@ -91,7 +91,7 @@ function header(kind, S) {
          <div class="f">名前 <span class="u" style="width:48mm"></span></div>
        </div>`
     : `<div class="sh-fields"><div class="f" style="font-size:8.5pt;color:#555">コード ${code}</div></div>`;
-  const marks = ({ q: '', a: '<span class="kind">解答</span>', e: '<span class="kind">解説</span>' }[kind]) + (S.label ? `<span class="vlabel">${S.label}</span>` : '');
+  const marks = ({ q: '<span class="kind ansmark">答え入り</span>', a: '<span class="kind">解答</span>', e: '<span class="kind">解説</span>' }[kind]) + (S.label ? `<span class="vlabel">${S.label}</span>` : '');
   // 題名（先生が入れたときだけ）。学年・レベルを出さない設定なら問題数だけ
   const ttl = state.ptitle ? `<span class="ptitle">${esc(state.ptitle)}</span>` : '';
   const meta = state.meta !== false ? metaText(problems) : `全${problems.length}問`;
@@ -494,6 +494,7 @@ function renderPanel() {
   $('#optScore').checked = state.score;
   if (document.activeElement !== $('#optTitle')) $('#optTitle').value = state.ptitle || '';
   { const T = state.step && STEPS[state.step.t], s = T && T.steps[state.step.s]; $('#optTitle').placeholder = s ? `例：${s.name}` : '例：分数の計算リハビリ①'; }
+  $('#optKeepTitle').checked = !!state.keepTitle;
   $('#optMeta').checked = state.meta !== false;
   $('#btnUndo').disabled = !undoStack.length;
   $('#optTip').checked = state.stepTip !== false;
@@ -648,13 +649,32 @@ function update({ regen = true, panel = true, resetRerolls = false } = {}) {
   if (regen) renderSheets(); else { applyViewAndPrint(); $('#codeText').textContent = toCode(state); }
   save();
 }
+/** 題名は、入れたときの単元と結びつける。ちがう内容のプリントに前の題名が残らないように、単元がすっかり変わったとき（1つも同じでない）と、
+ *  おすすめセット・ステップを選んだとき（fresh）に外す。「使い続ける」がオンなら残す */
+let droppedTitle = '';
+function settleTitle(before, fresh) {
+  droppedTitle = '';
+  const ids = [...new Set(state.retry ? state.retry.map(x => x.u) : Object.keys(state.counts).filter(id => state.counts[id] > 0))];
+  if (!state.ptitle) { state.ptFor = []; return; }
+  if (!ids.length) return; // 何も選んでいない間は、題名をそのままにしておく
+  const old = state.ptFor || [];
+  if (!state.keepTitle && state.ptitle === before && old.length && (fresh || !ids.some(id => old.includes(id)))) {
+    droppedTitle = state.ptitle; state.ptitle = ''; state.ptFor = [];
+    if (!fresh) toast(`単元が変わったので、題名「${droppedTitle}」を外しました`, '元に戻す', undo);
+    return;
+  }
+  if (!old.length || state.ptitle !== before) state.ptFor = ids;
+}
+const dropNote = () => (droppedTitle ? `（前の題名「${droppedTitle}」は外しました）` : '');
 /** 出題条件を変えたとき（再練習モードは解除） */
-function changeSettings(fn) {
+function changeSettings(fn, fresh = false) {
   snap();
+  const before = state.ptitle;
   state.step = null; // ステップ以外の方法で条件を変えたら、ステップ学習の表示は外す
   if (/^ステップ\d+　/.test(state.title) || PRESETS.some(p => (p.title || p.name) === state.title)) state.title = DEFAULT.title; // ステップの題名も外す（ステップを選び直すときは goStep が付け直す）
   fn();
-  state.retry = null; state.ver = RULE_VER; // 条件を変えたら最新の版で作る
+  state.retry = null; settleTitle(before, fresh);
+  state.ver = RULE_VER; // 条件を変えたら最新の版で作る
   update({ resetRerolls: true });
 }
 
@@ -863,8 +883,10 @@ $('#optSpace').addEventListener('click', (e) => {
 let titleTimer;
 $('#optTitle').addEventListener('input', (e) => {
   state.ptitle = e.target.value.trim().slice(0, 30);
+  state.ptFor = [...new Set(state.retry ? state.retry.map(x => x.u) : Object.keys(state.counts).filter(id => state.counts[id] > 0))];
   clearTimeout(titleTimer); titleTimer = setTimeout(() => update({ panel: false }), 250);
 });
+$('#optKeepTitle').addEventListener('change', (e) => { state.keepTitle = e.target.checked; save(); });
 $('#optDetail').addEventListener('change', (e) => { state.expDetail = e.target.checked; update({ panel: false }); });
 $('#optMeta').addEventListener('change', (e) => { state.meta = e.target.checked; update({ panel: false }); });
 $('#btnUndo').addEventListener('click', undo);
@@ -927,8 +949,8 @@ function goStep(si) {
     setPaper(s);
     state.grade = T.g; state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0;
     if (state.view === 'p') state.view = 'q';
-  });
-  toast(`ステップ${si + 1}「${T.steps[si].name}」のプリントを作りました`);
+  }, true);
+  toast(`ステップ${si + 1}「${T.steps[si].name}」のプリントを作りました${dropNote()}`);
 }
 $('#stepTopic').addEventListener('change', (e) => { ladderTopic = +e.target.value; renderLadder(false); });
 $('#ladder').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) goStep(+b.dataset.s); });
@@ -992,15 +1014,25 @@ $('#btnCopyCode').addEventListener('click', () => copy(toCode(state), 'コード
 $('#btnShare').addEventListener('click', () => recordHist() || copy(location.href.split('#')[0] + '#' + shareHash(), '同じプリントを開けるリンクをコピーしました'));
 
 /* 印刷 */
+/** 赤字の答えが入った問題用紙を印刷しようとしているときだけ、どちらで印刷するかをきく（はじめは「消して印刷」） */
+function ansGuard() {
+  const on = state.showAns && $('#pQ').checked;
+  $('#pAnsBox').hidden = !on;
+  $('#pGo').textContent = !on ? '印刷画面を開く' : $('#dlgPrint input[name="pAns"]:checked').value === 'off' ? '答えを消して印刷画面を開く' : '答え入りで印刷画面を開く';
+}
+$('#dlgPrint').addEventListener('change', ansGuard);
 $('#btnPrint').addEventListener('click', () => {
   $('#pQ').checked = state.print.q; $('#pA').checked = state.print.a; $('#pE').checked = state.print.e;
   for (const k of ['q', 'a', 'e']) $(`#p${k.toUpperCase()}n`).textContent = $(`.set[data-set="${k}"]`).querySelectorAll('.page').length + '枚';
+  $('#dlgPrint input[name="pAns"][value="off"]').checked = true;
+  ansGuard();
   $('#dlgPrint').showModal();
 });
 $('#dlgPrint').addEventListener('close', () => {
   if ($('#dlgPrint').returnValue !== 'ok') return;
   state.print = { q: $('#pQ').checked, a: $('#pA').checked, e: $('#pE').checked };
   if (!state.print.q && !state.print.a && !state.print.e) { toast('印刷する内容を選んでください'); return; }
+  if (state.showAns && state.print.q && $('#dlgPrint input[name="pAns"]:checked').value === 'off') { state.showAns = false; $('#optAns').checked = false; }
   applyViewAndPrint(); save(); recordHist();
   setTimeout(() => window.print(), 50);
 });
@@ -1034,25 +1066,30 @@ $('#rGo').addEventListener('click', (e) => {
   if (state.view === 'p') state.view = 'q'; state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0; state.rerolls = {};
   if (!/（(再練習|類題)）$/.test(state.title)) state.title = (state.title || '計算プリント') + '（類題）';
   state.view = 'q';
+  settleTitle(state.ptitle, false);
   update();
-  toast(`${nums.length}問をもとに、類題を${list.length}問作りました`);
+  toast(`${nums.length}問をもとに、類題を${list.length}問作りました${dropNote()}`);
 });
 
 /* おすすめセット */
 const lvName = (lv) => (lv === 'M' ? 'MIX' : 'LV' + lv);
-let presetGrade = null;
+let presetGrade = null, presetCat = '';
 function renderPresets() {
   const gs = [G_ELEM, 1, 2, 3];
   if (!gs.includes(presetGrade)) presetGrade = gs.includes(state.grade) ? state.grade : 1;
   $('#presetGrades').innerHTML = gs.map(g => `<button data-g="${g}" class="${g === presetGrade ? 'on' : ''}">${gradeName(g)}</button>`).join('');
+  const here = PRESETS.filter(p => p.g === presetGrade), cats = PRESET_CATS.map(([k, l]) => [k, l, here.filter(p => presetCats(p).includes(k)).length]).filter(c => c[2]);
+  const cat = cats.some(c => c[0] === presetCat) ? presetCat : ''; // この学年にない分野なら「すべて」
+  $('#presetCats').innerHTML = [['', 'すべて', here.length], ...cats].map(([k, l, n]) => `<button data-c="${k}" class="${k === cat ? 'on' : ''}" aria-pressed="${k === cat}">${l}<small>${n}</small></button>`).join('');
   $('#presetCards').innerHTML = PRESETS.map((p, i) => {
-    if (p.g !== presetGrade) return '';
+    if (p.g !== presetGrade || (cat && !presetCats(p).includes(cat))) return '';
     const n = Object.values(p.units).reduce((s, x) => s + (x.n || x), 0), k = Object.keys(p.units).length;
     const names = Object.keys(p.units).map(id => UNIT_BY_ID[id] && UNIT_BY_ID[id].name).filter(Boolean);
     return `<button class="pcard-s" data-i="${i}" title="${esc(names.join('・'))}"><b>${esc(p.name)}</b><small>${n}問・${lvName(p.level)}・${k > 1 ? `${k}単元` : esc(names[0] || '')}</small></button>`;
   }).join('');
 }
 $('#presetGrades').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; presetGrade = +b.dataset.g; renderPresets(); });
+$('#presetCats').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; presetCat = b.dataset.c; renderPresets(); });
 $('#presetCards').addEventListener('click', (e) => {
   const b = e.target.closest('[data-i]'); if (!b) return;
   const p = PRESETS[+b.dataset.i]; if (!p) return;
@@ -1061,8 +1098,8 @@ $('#presetCards').addEventListener('click', (e) => {
     setPaper(p);
     state.grade = p.g; state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0;
     if (state.view === 'p') state.view = 'q';
-  });
-  toast(`おすすめセット「${p.name}」で作りました`);
+  }, true);
+  toast(`おすすめセット「${p.name}」で作りました${dropNote()}`);
 });
 renderPresets();
 
@@ -1200,7 +1237,7 @@ function applyHash() {
   if (p.has('col')) state.cols = p.get('col') === '2' ? 2 : 1;
   if (['a', 'b', 'd', 's', 'm', 'l'].includes(p.get('sp'))) state.space = p.get('sp');
   if (p.has('sc')) state.score = p.get('sc') === '1';
-  state.ptitle = (p.get('pt') || '').slice(0, 30);
+  state.ptitle = (p.get('pt') || '').slice(0, 30); state.ptFor = []; settleTitle(state.ptitle, false);
   if (p.has('mt')) state.meta = p.get('mt') !== '0';
   if (p.has('ed')) state.expDetail = p.get('ed') === '1';
   state.step = stepFromRef(p.get('st'), state.ver);

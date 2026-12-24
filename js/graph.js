@@ -12,7 +12,7 @@ const gN = (v) => String(v).replace('-', MINUS);
 const gR = (v) => Math.round(v * 100) / 100;
 /** 図を作る道具。B は目もりの範囲 */
 function plane(B = GBOX) {
-  const X = (x) => gR((x - B.x0) * GU), Y = (y) => gR((B.y1 - y) * GU), W = X(B.x1), Hh = Y(B.y0);
+  const X = (x) => gR((x - B.x0) * GU), Y = (y) => gR((B.y1 - y) * GU), W = X(B.x1), Hh = Y(B.y0), Z = Math.max(1, (B.x1 - B.x0) / 12); // Z：広い図で、字と点が小さくなりすぎないようにする倍率
   const clip = (s) => `<svg x="0" y="0" width="${W}" height="${Hh}" viewBox="0 0 ${W} ${Hh}" overflow="hidden">${s}</svg>`;
   const path = (d, c = '') => `<path class="gc ${c}" d="${d}"/>`;
   const me = {
@@ -30,7 +30,7 @@ function plane(B = GBOX) {
     line(a, b, c = '') { const f = (x) => +a * x + +b; return clip(path(`M${X(B.x0)} ${Y(f(B.x0))}L${X(B.x1)} ${Y(f(B.x1))}`, c)); },
     seg(p, q, c = '') { return clip(path(`M${X(p[0])} ${Y(p[1])}L${X(q[0])} ${Y(q[1])}`, c)); },
     area(ps) { return clip(`<path class="gar" d="M${ps.map(p => `${X(p[0])} ${Y(p[1])}`).join('L')}Z"/>`); },
-    dot(x, y) { return `<circle class="gd" cx="${X(+x)}" cy="${Y(+y)}" r="1.9"/>`; },
+    dot(x, y) { return `<circle class="gd" cx="${X(+x)}" cy="${Y(+y)}" r="${gR(1.9 * Z)}"/>`; },
     /** 点の名前。図の外に出ず、軸に重なりにくい側に書く */
     name(x, y, t, dx = 0, dy = 0) {
       const px = Math.min(W - 5, Math.max(5, X(+x) + (dx || 6))), py = Math.min(Hh - 1.5, Math.max(7, Y(+y) + (dy || -3)));
@@ -58,15 +58,15 @@ function plane(B = GBOX) {
       for (let x = B.x0; x <= B.x1; x++) { const s = `M${X(x)} 0V${Hh}`; if (x % 5) g += s; else d5 += s; }
       for (let y = B.y0; y <= B.y1; y++) { const s = `M0 ${Y(y)}H${W}`; if (y % 5) g += s; else d5 += s; }
       const ox = X(0), oy = Y(0), T = (x, y, s, a, c = 'gt') => `<text class="${c}" x="${gR(x)}" y="${gR(y)}" text-anchor="${a}">${s}</text>`;
-      let lab = T(ox - 1.6, oy + 7.2, 'O', 'end', 'gt go');
+      let lab = T(ox - 1.6 * Z, oy + 7.2 * Z, 'O', 'end', 'gt go');
       for (let k = -10; k <= 10; k += 5) {
         if (!k) continue;
-        if (k >= B.x0 && k <= B.x1) lab += T(X(k), oy + 7.2, gN(k), 'middle');
-        if (k >= B.y0 && k <= B.y1) lab += T(ox - 1.6, Y(k) + 2.4, gN(k), 'end');
+        if (k >= B.x0 && k <= B.x1) lab += T(X(k), oy + 7.2 * Z, gN(k), 'middle');
+        if (k >= B.y0 && k <= B.y1) lab += T(ox - 1.6 * Z, Y(k) + 2.4 * Z, gN(k), 'end');
       }
       const axes = `<path class="gx" d="M-2 ${oy}H${W + 5}M${ox} ${Hh + 2}V-5"/><path class="gh" d="M${W + 7} ${oy}l-4 -1.7v3.4zM${ox} -7l-1.7 4h3.4z"/>`;
-      return `<svg class="gsvg" viewBox="-3 -9 ${W + 17} ${Hh + 12}" role="img" aria-label="座標平面のグラフ">` +
-        `<path class="g1" d="${g}"/><path class="g5" d="${d5}"/>${axes}${T(W + 10.5, oy + 2.4, 'x', 'middle', 'gt gv')}${T(ox + 5, -3, 'y', 'middle', 'gt gv')}${lab}${base}${ans ? `<g class="gans">${ans}</g>` : ''}</svg>`;
+      return `<svg class="gsvg"${Z > 1 ? ` style="--z:${gR(Z)}"` : ''} viewBox="-3 ${gR(-9 * Z)} ${gR(W + 3 + 14 * Z)} ${gR(Hh + 9 * Z + 3)}" role="img" aria-label="座標平面のグラフ">` +
+        `<path class="g1" d="${g}"/><path class="g5" d="${d5}"/>${axes}${T(W + 5 + 5.5 * Z, oy + 2.4 * Z, 'x', 'middle', 'gt gv')}${T(ox + 5 * Z, -3 * Z, 'y', 'middle', 'gt gv')}${lab}${base}${ans ? `<g class="gans">${ans}</g>` : ''}</svg>`;
     },
   };
   return me;
@@ -185,7 +185,7 @@ function genProp(r, lv, o) {
     ], { fig: G.svg('', G.line(a, 0, 'gdash') + G.seg([p, +yp], [q, +yq]) + G.dot(p, yp) + G.dot(q, yq)), draw: true });
   }
   const a = r.chance(0.4) ? intA() : frA(), k = r.nz(3, 6) * a.d; if (Math.abs(k) <= 6) retry(); // 図の外の値
-  return gProb('x が次の値のときの y の値を求めなさい。', at2(gx(), k), at2(gy(), a.mul(k)), [
+  return gProb('グラフの式を求めて、x が次の値のときの y の値を計算しなさい。（図の外の値です）', at2(gx(), k), at2(gy(), a.mul(k)), [
     dh('図の外の値は読めないので、グラフから式を作って計算します'), lbl('通る点') + ptH(a.d, a.n), ...propSolve(a.d, new Q(a.n)).slice(-1),
     lbl('式は') + yIs(linP(a)), lbl(`x＝${gN(k)} を代入して`) + gy() + gEq() + fn(a, 'bare') + op('×') + fn(k),
   ], { fig: G.svg(G.line(a, 0), G.dot(a.d, a.n)) });
@@ -195,8 +195,19 @@ function genProp(r, lv, o) {
 const HYP = [2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 20, 24];
 /** 双曲線が通る、図の中の目もりの点（x＞0 の側） */
 const hypPts = (a) => [1, 2, 3, 4, 5, 6].filter(x => a % x === 0 && Math.abs(a / x) <= 6).map(x => [x, a / x]);
+/** 版10から：かく問題は、片側に目もりの点が3つ以上ある式だけ。点がなるべく多く入る、いちばんせまい範囲の図にする */
+const HYP10 = [4, 6, 8, 9, 10, 12, 16, 18, 20, 24];
+const hypIn = (a, n) => Array.from({ length: n }, (_, i) => i + 1).filter(x => a % x === 0 && Math.abs(a / x) <= n).map(x => [x, a / x]);
+function hypBox(a) { let n = 6; for (let k = 7; k <= 10; k++) if (hypIn(a, n).length < 4 && hypIn(a, k).length > hypIn(a, n).length) n = k; return n; }
 const hypCurve = (G, a, c = '') => G.curve(x => a / x, c, G.B.x0, -0.02) + G.curve(x => a / x, c, 0.02, G.B.x1);
 const hypSolve = (x, y) => [lbl('a＝xy だから') + H.v('a') + gEq() + fn(x) + op('×') + fn(y), H.v('a') + gEq() + fn(Q.of(x).mul(y), 'bare')];
+function hypDraw(a, ps, G) {
+  const m = ps.map(p => [-p[0], -p[1]]), dots = [...ps, ...m].map(p => G.dot(...p)).join('');
+  return gProb(INS_DRAW, yHyp(a), gA(smooth(...ps.slice(0, 2)), yHyp(a)), [
+    dh('反比例のグラフは、2つのなめらかな曲線（双曲線）です。座標軸に近づきますが、交わりません'),
+    lbl('x が正の点') + ps.map(p => ptH(...p)).join(' '), lbl('x が負の点') + m.map(p => ptH(...p)).join(' '),
+  ], { fig: G.svg('', hypCurve(G, a) + dots), draw: true });
+}
 function genInv(r, lv, o) {
   const t = o.t, G = plane();
   if (lv === 1) {
@@ -218,12 +229,13 @@ function genInv(r, lv, o) {
     return gProb('y は x に反比例しています。y の値を求めなさい。', `<span class="gl">${xyAt(x, y)}</span><span class="gl">${at2(gx(), x2)} ${ja('のときの')} ${gy()} ${ja('は？')}</span>`, at2(gy(), new Q(a, x2)), [
       dh('まず a＝xy で式を作り、次に x の値を代入します'), ...hypSolve(x, y), lbl('式は') + yHyp(a), lbl(`x＝${gN(x2)} を代入して`) + gy() + gEq() + gN(a) + op('÷') + fn(x2)]);
   }
-  const a = r.pick(HYP) * r.pick([1, -1]), ps = hypPts(a), m = ps.map(p => [-p[0], -p[1]]), dots = [...ps, ...m].map(p => G.dot(...p)).join('');
+  if (lv === 2 && t === 0 && o.ver >= 10) {
+    const a = r.pick(HYP10) * r.pick([1, -1]), n = hypBox(a);
+    return hypDraw(a, hypIn(a, n), plane({ x0: -n, x1: n, y0: -n, y1: n }));
+  }
+  const a = r.pick(HYP) * r.pick([1, -1]), ps = hypPts(a);
   if (lv === 2) {
-    if (t === 0) return gProb(INS_DRAW, yHyp(a), gA(smooth(...ps.slice(0, 2)), yHyp(a)), [
-      dh('反比例のグラフは、2つのなめらかな曲線（双曲線）です。座標軸に近づきますが、交わりません'),
-      lbl('x が正の点') + ps.map(p => ptH(...p)).join(' '), lbl('x が負の点') + m.map(p => ptH(...p)).join(' '),
-    ], { fig: G.svg('', hypCurve(G, a) + dots), draw: true });
+    if (t === 0) return hypDraw(a, ps, G);
     return gProb(INS_READ, '', yHyp(a), [dh('双曲線なので y＝a/x。目もりがちょうど読める点を見つけて、a＝xy で求めます'), lbl('通る点') + ptH(...ps[0]), ...hypSolve(...ps[0])],
       { fig: G.svg(hypCurve(G, a), G.dot(...ps[0])) });
   }

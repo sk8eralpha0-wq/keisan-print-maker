@@ -109,3 +109,12 @@ function presetState(p) {
   }
   return st;
 }
+
+/** おすすめセットの分野（絞り込み用）。セットにふくまれる単元で決める。いくつかの分野にまたがるセットは、それぞれに出す */
+const PRESET_CATS = [['calc', '計算・式'], ['word', '文章題'], ['func', '関数'], ['geo', '図形'], ['data', 'データ']];
+const UNIT_CATS = {
+  word: ['1C', '2C', '3B', '1I', '2H', '3I'], func: ['1A', '1B', '2A', '2B', '3A', '1I', '2H', '3I'],
+  geo: ['0V', '0W', '0X', '0Y', '1D', '1E', '1J', '1K', '2D', '2E', '3C', '3D', '3E', '3F'], data: ['1H', '2F', '2G', '3H'],
+};
+const unitCats = (id) => { const l = Object.keys(UNIT_CATS).filter(k => UNIT_CATS[k].includes(id)); return l.length ? l : ['calc']; };
+const presetCats = (p) => [...new Set(Object.keys(p.units).flatMap(unitCats))];
