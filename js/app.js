@@ -13,6 +13,9 @@ const LV_DESC = {
   1: '基本：数が小さく、手順の少ない問題。授業の導入や確認に。',
   2: '標準：教科書の練習問題レベル。宿題や小テストに。',
   3: '発展：分数・小数・かっこ・応用形を含む問題。',
+  L: '基本と標準：LV1 と LV2 を半分ずつ出題します。',
+  H: '標準と発展：LV2 と LV3 を半分ずつ出題します。',
+  J: '基本と発展：LV1 と LV3 を半分ずつ出題します。',
   M: '混合：1問ごとに LV1〜3 をランダムに出題します。',
 };
 /** 計算スペース。b は基本の形（2列で1枚に10問） */
@@ -68,7 +71,7 @@ function load() {
 function save() { try { localStorage.setItem('kpm2-state', JSON.stringify(state)); } catch (e) { /* ignore */ } }
 function newSeed() { return 1 + Math.floor(Math.random() * (36 ** 5 - 2)); }
 
-const visibleLevels = () => (state.level === 'M' ? LVS : [+state.level]);
+const visibleLevels = () => levelsOf(state.level);
 /** 学年の表示：6 は小学校 */
 const gradeName = (g) => (g === G_ELEM ? '小学' : '中' + g);
 
@@ -78,9 +81,9 @@ function metaText(problems) {
   const us = [...new Set(problems.map(p => p.u))].map(id => UNIT_BY_ID[id]);
   const grades = [...new Set(us.map(u => u.g || u.gl).filter(Boolean))].sort((a, b) => (a % G_ELEM) - (b % G_ELEM)).map(gradeName).join('・');
   const lvs = [...new Set(problems.map(p => p.l))].sort();
-  const lvText = state.retry ? '類題' : (state.level === 'M' ? 'MIX' : 'LV' + state.level);
+  const lvText = state.retry ? '類題' : levelName(state.level);
   const names = us.length <= 3 ? us.map(u => u.name).join('・') : `${us.length}単元`;
-  return `${grades || '—'}　${lvText}${lvs.length > 1 && !state.retry ? `（LV${lvs[0]}〜${lvs[lvs.length - 1]}）` : ''}　${names}　全${problems.length}問`;
+  return `${grades || '—'}　${lvText}${lvs.length > 1 && !state.retry && state.level === 'M' ? `（LV${lvs[0]}〜${lvs[lvs.length - 1]}）` : ''}　${names}　全${problems.length}問`;
 }
 function header(kind, S) {
   // 題名は印刷しない。解答・解説と A/B版の印、学年・レベル・単元の行だけ
@@ -393,8 +396,8 @@ function fitPages() {
 const exampleCache = new Map();
 const expanded = new Set();
 function exampleOf(u) {
-  let lv = state.level === 'M' ? 2 : +state.level;
-  if (state.level === 'M' && !enabledTypes(state, u, lv).length) lv = LVS.find(l => enabledTypes(state, u, l).length) || 2;
+  const vl = visibleLevels(); let lv = state.level === 'M' ? 2 : vl[0];
+  if (vl.length > 1 && !enabledTypes(state, u, lv).length) lv = vl.find(l => enabledTypes(state, u, l).length) || lv;
   const ts = enabledTypes(state, u, lv), t = ts.length ? ts[0] : 0, cfg = cfgOf(state, u);
   const tl = termList(state, u), n = tl ? tl[tl.length - 1] : 0;
   const key = `${u.id}${lv}${t}${state.intOnly}${cfg ? encodeCfg(u, cfg) : ''}n${n}`;
@@ -456,7 +459,7 @@ function unitItem(u) {
       tbtn = `<button class="tbtn ${open ? 'open' : ''} ${byN || on < all || tl ? 'part' : ''}" data-act="exp" aria-expanded="${open}" title="出す問題の型${u.terms ? 'や数の個数' : ''}をしぼったり、型ごとの問題数を決めたりします">${lab}</button>`;
       const tnote = on === all ? '押した型だけにしぼります（続けて押すと、型を足せます）' : `${on}種類の型から出します`;
       const how = all > 1 ? `<div class="seg small tnsw" role="group" aria-label="問題数の決め方"><button data-act="tnoff" class="${byN ? '' : 'on'}" aria-pressed="${!byN}">均等に出す</button><button data-act="tnon" class="${byN ? 'on' : ''}" aria-pressed="${byN}">型ごとに決める</button></div>` : '';
-      const pick = byN ? `<p class="tnote">この単元は合計 <b>${n}問</b>${state.level === 'M' ? '' : '。レベルを MIX にすると、LV1〜3 の型をまぜて決められます'}</p>${typeCounts(u)}`
+      const pick = byN ? `<p class="tnote">この単元は合計 <b>${n}問</b>${visibleLevels().length > 1 ? '' : '。レベルを「LV1＋2」や MIX にすると、ちがうレベルの型もまぜて決められます'}</p>${typeCounts(u)}`
         : `<p class="tnote">${tnote}</p>${typeChips(u)}<div class="tfoot"><button class="link" data-act="tall" ${on === all ? 'disabled' : ''}>すべての型にもどす</button></div>`;
       if (open) body = `<div class="uopts">${how}${pick}${u.terms ? termChips(u) : ''}<div class="tfoot"><button class="link" data-act="exp">閉じる</button></div></div>`;
     }
@@ -818,13 +821,11 @@ $('#units').addEventListener('click', (e) => {
     let m = maskOf(state, u);
     if (act === 'tall') m = fullMask(u);
     else {
-      const lv = +btn.dataset.lv;
       // 表示中の型がすべて選ばれているとき（はじめ）は、押した型だけにしぼる。2つ目からは足したり外したりする
       const vis = visibleLevels().reduce((s, l) => u.types[l].reduce((x, _, t) => x | (1 << typeBit(u, l, t)), s), 0);
       if ((m & vis) === vis && vis !== 1 << +btn.dataset.bit) m = (m & ~vis) | (1 << +btn.dataset.bit);
       else m ^= 1 << +btn.dataset.bit;
-      const left = u.types[lv].some((_, t) => (m >> typeBit(u, lv, t)) & 1);
-      if (!left && state.level !== 'M') { toast('型は1つ以上選んでください'); return; }
+      if (!(m & vis)) { toast('型は1つ以上選んでください'); return; }
       if (!m) { toast('型は1つ以上選んでください'); return; }
     }
     changeSettings(() => {
@@ -1148,7 +1149,6 @@ $('#rGo').addEventListener('click', (e) => {
 });
 
 /* おすすめセット */
-const lvName = (lv) => (lv === 'M' ? 'MIX' : 'LV' + lv);
 let presetGrade = null, presetCat = '';
 function renderPresets() {
   const gs = [G_ELEM, 1, 2, 3];
@@ -1161,7 +1161,7 @@ function renderPresets() {
     if (p.g !== presetGrade || (cat && !presetCats(p).includes(cat))) return '';
     const n = Object.values(p.units).reduce((s, x) => s + (x.n || x), 0), k = Object.keys(p.units).length;
     const names = Object.keys(p.units).map(id => UNIT_BY_ID[id] && UNIT_BY_ID[id].name).filter(Boolean);
-    return `<button class="pcard-s" data-i="${i}" title="${esc(names.join('・'))}"><b>${esc(p.name)}</b><small>${n}問・${lvName(p.level)}・${k > 1 ? `${k}単元` : esc(names[0] || '')}</small></button>`;
+    return `<button class="pcard-s" data-i="${i}" title="${esc(names.join('・'))}"><b>${esc(p.name)}</b><small>${n}問・${levelName(p.level)}・${k > 1 ? `${k}単元` : esc(names[0] || '')}</small></button>`;
   }).join('');
 }
 $('#presetGrades').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; presetGrade = +b.dataset.g; renderPresets(); });

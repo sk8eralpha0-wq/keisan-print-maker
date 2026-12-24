@@ -196,7 +196,7 @@ const slotsKey = (st) => JSON.stringify(buildSlots(st));
   const rnd = lcg(2024);
   for (let k = 0; k < (FULL ? 400 : 120); k++) {
     const st = baseState();
-    st.level = ['1', '2', '3', 'M'][Math.floor(rnd() * 4)];
+    st.level = ['1', '2', '3', 'M', 'L', 'H', 'J'][Math.floor(rnd() * 7)];
     st.intOnly = rnd() < 0.5; st.order = rnd() < 0.5 ? 'G' : 'S';
     st.seed = 1 + Math.floor(rnd() * (36 ** 5 - 2));
     let room = MAX_TOTAL;
@@ -238,12 +238,12 @@ section('型ごとの問題数');
   const tally = (ss, id) => { const m = {}; for (const s of ss) if (s.u === id) m[s.l + '-' + s.t] = (m[s.l + '-' + s.t] || 0) + 1; return m; };
   const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
   for (let k = 0; k < 400; k++) {
-    const st = { ...baseState(), tn: {}, level: ['1', '2', '3', 'M'][pick(4)], order: rnd() < 0.5 ? 'G' : 'S', seed: 1 + pick(36 ** 5 - 2) };
+    const st = { ...baseState(), tn: {}, level: ['1', '2', '3', 'M', 'L', 'H', 'J'][pick(7)], order: rnd() < 0.5 ? 'G' : 'S', seed: 1 + pick(36 ** 5 - 2) };
     let room = MAX_TOTAL;
     for (const u of [us[k % us.length], us[pick(us.length)], us[pick(us.length)]]) {
       if (st.counts[u.id] || !room) continue;
-      const lv = st.level === 'M' ? 0 : +st.level, m = {}; let sum = 0;
-      for (let i = 0; i < 1 + pick(5) && room; i++) { const l = lv || 1 + pick(3), key = l + '-' + pick(u.types[l].length); if (m[key]) continue; m[key] = 1 + pick(k % 9 ? Math.min(room, 11) : room); sum += m[key]; room -= m[key]; }
+      const lvp = { L: [1, 2], H: [2, 3], J: [1, 3], M: [1, 2, 3] }[st.level] || [+st.level], m = {}; let sum = 0;
+      for (let i = 0; i < 1 + pick(5) && room; i++) { const l = lvp[pick(lvp.length)], key = l + '-' + pick(u.types[l].length); if (m[key]) continue; m[key] = 1 + pick(k % 9 ? Math.min(room, 11) : room); sum += m[key]; room -= m[key]; }
       st.tn[u.id] = m; st.counts[u.id] = sum;
       if (u.terms && rnd() < 0.4) st.terms[u.id] = 1 + pick((1 << (u.terms.max - u.terms.min + 1)) - 1);
     }
@@ -259,6 +259,22 @@ section('型ごとの問題数');
   check(same(scaleTn([{ l: 1, t: 0, n: 3 }, { l: 1, t: 1, n: 10 }], 26), { '1-0': 6, '1-1': 20 }), '比を保って2倍にできません');
   const lvc = { ...baseState(), level: '2', counts: { A: 5 }, tn: { A: { '1-0': 5 } } }; check(syncTn(lvc)[0] === 'A' && !lvc.tn.A && lvc.counts.A === 5, 'レベルに合わない指定が残ります');
   for (const bad of ['1TGA-A_-AAAAA', '1TGA-A_0-AAAAA', '1TGA-A_00-AAAAA', '1TGA-A_Z3-AAAAA', '1TGA-A_03*04-AAAAA', '1TGA-A_0Z*1Z-AAAAA', '1TGA-A-AAAAA']) check(!fromCode(bad), '不正なコード「' + bad + '」を受け付けてしまいます');
+}
+
+/* ---------- LV1＋2・LV2＋3・LV1＋3 ---------- */
+section('2つのレベルを半分ずつ');
+for (const [level, lo, hi] of [['L', 1, 2], ['H', 2, 3], ['J', 1, 3]]) for (let k = 0; k < 150; k++) {
+  const us = UNITS.filter((_, i) => (i + k) % 29 === 0).slice(0, 1 + k % 3), st = { ...baseState(), level, tn: {}, seed: 1 + k * 7919, order: k % 2 ? 'S' : 'G' };
+  us.forEach((u, i) => { st.counts[u.id] = 1 + (k * 3 + i * 5) % 13; });
+  const ss = buildSlots(st), c = (id, l) => ss.filter(s => (!id || s.u === id) && s.l === l).length, code = toCode(st), back = fromCode(code);
+  check(ss.every(s => s.l === lo || s.l === hi) && Math.abs(c('', lo) - c('', hi)) <= 1, code + '：全体で半分ずつになりません');
+  for (const u of us) check(Math.abs(c(u.id, lo) - c(u.id, hi)) <= 1, code + '：' + u.id + ' の中で半分ずつになりません');
+  check(back && back.level === level && slotsKey({ ...st, ...back }) === slotsKey(st), code + '：読み直すと並びが変わります');
+}
+{ // 片方のレベルの型だけを選んだときは、その型だけを出す
+  const u = UNIT_BY_ID.A, st = { ...baseState(), level: 'L', counts: { A: 10 }, types: { A: 1 << typeBit(u, 2, 0) } };
+  check(buildSlots(st).every(s => s.l === 2 && s.t === 0), '選んでいない型が出ます');
+  const a = { ...baseState(), level: 'L', counts: { A: 6 }, tn: { A: { '1-0': 3, '2-0': 3 } } }; check(!syncTn(a).length && a.tn.A, 'LV1＋2 で型ごとの指定が消えます');
 }
 
 /* ---------- 文章題のヒント ---------- */
@@ -285,7 +301,7 @@ section('A/B版');
   const pk = (p) => `${p.u}${p.l}-${p.slot.t}*${p.slot.n || 0}`;
   for (let k = 0; k < (FULL ? 120 : 40); k++) {
     const st = baseState();
-    st.level = ['1', '2', '3', 'M'][Math.floor(rnd() * 4)];
+    st.level = ['1', '2', '3', 'M', 'L', 'H', 'J'][Math.floor(rnd() * 7)];
     st.order = rnd() < 0.5 ? 'G' : 'S';
     st.seed = 1 + Math.floor(rnd() * (36 ** 5 - 2));
     let room = 16;

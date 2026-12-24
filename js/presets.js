@@ -93,7 +93,7 @@ const PRESETS = [
 /** おすすめセットを設定に直す（シードは含まない） */
 function presetState(p) {
   const st = { counts: {}, types: {}, terms: {}, cfgs: {}, tn: {}, level: p.level, intOnly: true, order: 'G', title: p.title || p.name, variants: 1 };
-  const lvs = p.level === 'M' ? LVS : [+p.level];
+  const lvs = levelsOf(p.level);
   for (const [id, spec0] of Object.entries(p.units)) {
     const u = UNIT_BY_ID[id], spec = typeof spec0 === 'number' ? { n: spec0 } : spec0;
     if (!u) throw new Error(`おすすめセット「${p.name}」：単元 ${id} がありません`);

@@ -5,7 +5,7 @@
  *  - つながらないときだけ、保存しておいたファイルを使う
  *  ファイルを足したら PRECACHE にも足し、CACHE の数字を1つ上げる
  * ========================================================= */
-const CACHE = 'kpm-14';
+const CACHE = 'kpm-15';
 const PRECACHE = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/math.js', 'js/expr.js', 'js/units.js', 'js/drills.js', 'js/elem.js', 'js/elem2.js', 'js/graph.js', 'js/wordfig.js', 'js/word.js', 'js/geomfig.js', 'js/geom.js', 'js/proof.js', 'js/basic.js', 'js/data.js', 'js/func.js', 'js/draw.js',

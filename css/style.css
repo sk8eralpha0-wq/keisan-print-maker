@@ -70,6 +70,7 @@ input[type=text] { font: inherit; }
 .seg button:hover { color: var(--ink); }
 .seg button.on { background: #fff; color: var(--accent); box-shadow: 0 1px 3px rgba(20, 30, 60, .12); }
 .seg.small button { padding: 5px 4px; font-size: 12.5px; }
+#levels { display: grid; grid-template-columns: repeat(12, 1fr); } #levels button { grid-column: span 3; padding-inline: 0; white-space: nowrap; } #levels button:nth-child(-n+3) { grid-column: span 4; }
 .row2 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
 
 /* スイッチ */
