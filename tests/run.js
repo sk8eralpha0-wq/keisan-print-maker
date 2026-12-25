@@ -832,7 +832,7 @@ section('B4に2枚');
   const show = (r) => r.map(x => x.key + x.two.map(p => p || '-').join('')).join(' ');
   const is = (sets, same, v, want) => { const got = show(b4Pairs(sets, same, v)); check(got === want, `ならべ方がちがいます：${got}（正しくは ${want}）`); };
   is([{ key: 'q', pages: ['1', '2', '3'] }, { key: 'a', pages: ['x'] }], false, 1, 'q12 q3- ax-');          // 問題と解答をまぜない
-  is([{ key: 'q', pages: ['1'] }, { key: 'a', pages: ['x'] }], true, 1, 'q11 axx');
+  is([{ key: 'q', pages: ['1', '2'] }, { key: 'a', pages: ['x', 'y'] }], true, 1, 'q1- q2- axy');   // 右は白紙の計算用紙（問題だけ）
   is([{ key: 'q', pages: ['A', 'B'] }], false, 2, 'qAB');                                                     // 1枚ずつの版は、となりにならべる
   is([{ key: 'q', pages: ['A1', 'A2', 'A3', 'B1', 'B2', 'B3'] }], false, 2, 'qA1A2 qA3- qB1B2 qB3-');       // 版のかわり目で分ける
   is([], false, 1, '');

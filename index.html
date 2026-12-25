@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="計算プリント">
-  <link rel="stylesheet" href="css/style.css?v=2026122831">
+  <link rel="stylesheet" href="css/style.css?v=2026122840">
 </head>
 <body>
   <header class="topbar no-print">
@@ -229,10 +229,10 @@
         <label><input type="checkbox" id="pE"> 解説 <small id="pEn"></small></label>
       </div>
       <div class="p-paper"><span>用紙</span>
-        <div class="seg small" id="pPaper" role="group" aria-label="用紙の大きさ"><button type="button" data-v="a4">A4</button><button type="button" data-v="b4">B4に2枚ならべる</button></div></div>
+        <div class="seg small" id="pPaper" role="group" aria-label="用紙の大きさ"><button type="button" data-v="a4">A4</button><button type="button" data-v="b4">B4</button></div></div>
       <div id="pB4" hidden>
         <div class="p-paper"><span>ならべ方</span>
-          <div class="seg small" id="pSame" role="group" aria-label="ならべ方"><button type="button" data-v="">順番に</button><button type="button" data-v="1">同じものを2枚</button></div></div>
+          <div class="seg small" id="pMemo" role="group" aria-label="ならべ方"><button type="button" data-v="">2枚ならべる</button><button type="button" data-v="1">右を計算用紙に</button></div></div>
         <p class="p-b4n" id="pB4n"></p>
       </div>
       <div class="ans-guard" id="pAnsBox" hidden>
@@ -275,30 +275,30 @@
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
-  <script src="js/math.js?v=2026122831"></script>
-  <script src="js/expr.js?v=2026122831"></script>
-  <script src="js/units.js?v=2026122831"></script>
-  <script src="js/drills.js?v=2026122831"></script>
-  <script src="js/elem.js?v=2026122831"></script>
-  <script src="js/elem2.js?v=2026122831"></script>
-  <script src="js/graph.js?v=2026122831"></script>
-  <script src="js/wordfig.js?v=2026122831"></script>
-  <script src="js/word.js?v=2026122831"></script>
-  <script src="js/geomfig.js?v=2026122831"></script>
-  <script src="js/geom.js?v=2026122831"></script>
-  <script src="js/proof.js?v=2026122831"></script>
-  <script src="js/basic.js?v=2026122831"></script>
-  <script src="js/data.js?v=2026122831"></script>
-  <script src="js/func.js?v=2026122831"></script>
-  <script src="js/draw.js?v=2026122831"></script>
-  <script src="js/grade.js?v=2026122831"></script>
-  <script src="js/code.js?v=2026122831"></script>
-  <script src="js/presets.js?v=2026122831"></script>
-  <script src="js/steps.js?v=2026122831"></script>
-  <script src="js/qr.js?v=2026122831"></script>
-  <script src="js/remedy.js?v=2026122831"></script>
-  <script src="js/b4.js?v=2026122831"></script>
-  <script src="js/app.js?v=2026122831"></script>
+  <script src="js/math.js?v=2026122840"></script>
+  <script src="js/expr.js?v=2026122840"></script>
+  <script src="js/units.js?v=2026122840"></script>
+  <script src="js/drills.js?v=2026122840"></script>
+  <script src="js/elem.js?v=2026122840"></script>
+  <script src="js/elem2.js?v=2026122840"></script>
+  <script src="js/graph.js?v=2026122840"></script>
+  <script src="js/wordfig.js?v=2026122840"></script>
+  <script src="js/word.js?v=2026122840"></script>
+  <script src="js/geomfig.js?v=2026122840"></script>
+  <script src="js/geom.js?v=2026122840"></script>
+  <script src="js/proof.js?v=2026122840"></script>
+  <script src="js/basic.js?v=2026122840"></script>
+  <script src="js/data.js?v=2026122840"></script>
+  <script src="js/func.js?v=2026122840"></script>
+  <script src="js/draw.js?v=2026122840"></script>
+  <script src="js/grade.js?v=2026122840"></script>
+  <script src="js/code.js?v=2026122840"></script>
+  <script src="js/presets.js?v=2026122840"></script>
+  <script src="js/steps.js?v=2026122840"></script>
+  <script src="js/qr.js?v=2026122840"></script>
+  <script src="js/remedy.js?v=2026122840"></script>
+  <script src="js/b4.js?v=2026122840"></script>
+  <script src="js/app.js?v=2026122840"></script>
   <script>
     // アプリとしてインストールでき、ネットがなくても開けるようにする（https か localhost のときだけ）
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {

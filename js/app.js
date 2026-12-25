@@ -34,7 +34,7 @@ const DEFAULT = {
   cols: 2, space: 'b', paperSet: false, paperVer: 0, title: '計算プリント', ptitle: '', ptFor: [], keepTitle: false, meta: true, qr: true, gradeAns: false, remedy: null, expDetail: false, hint: 0, score: true, showAns: false,
   types: {}, cfgs: {}, terms: {}, tn: {},
   seed: 0, ver: RULE_VER, rerolls: {}, retry: null, variant: 0, variants: 1, step: null, stepN: null, stepTip: true,
-  grade: 1, view: 'q', print: { q: true, a: true, e: false }, paper: 'a4', b4same: false,
+  grade: 1, view: 'q', print: { q: true, a: true, e: false }, paper: 'a4', b4memo: false,
 };
 let state = load();
 let problems = [];
@@ -1127,20 +1127,20 @@ function ansGuard() {
 /** 用紙（A4 か、B4に2枚か）に合わせて、枚数の知らせとボタンを変える */
 const IOS = () => document.documentElement.classList.contains('ios');
 let b4File = null, b4Busy = 0;   // 作ったPDF（iPhone・iPad）と、作っている途中の番号
-const b4List = () => b4Pairs(['q', 'a', 'e'].filter(k => $(`#p${k.toUpperCase()}`).checked).map(key => ({ key, pages: [...$(`.set[data-set="${key}"]`).querySelectorAll('.page')] })), state.b4same, state.retry ? 1 : state.variants || 1);
+const b4List = () => b4Pairs(['q', 'a', 'e'].filter(k => $(`#p${k.toUpperCase()}`).checked).map(key => ({ key, pages: [...$(`.set[data-set="${key}"]`).querySelectorAll('.page')] })), state.b4memo, state.retry ? 1 : state.variants || 1);
 function paperGuard() {
   const b4 = state.paper === 'b4';
   b4File = null; b4Busy++; $('#pGo').disabled = false;
   $('#dlgPrint').classList.toggle('b4', b4); $('#pB4').hidden = !b4;
   $$('#pPaper button').forEach(b => { const on = b.dataset.v === state.paper; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  $$('#pSame button').forEach(b => { const on = !!b.dataset.v === state.b4same; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  $$('#pMemo button').forEach(b => { const on = !!b.dataset.v === state.b4memo; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   if (!b4) return;
-  const L = b4List(), half = L.filter(x => !x.two[1]).length;
-  $('#pB4n').textContent = !L.length ? '印刷する内容を選んでください' : `B4横で ${L.length}枚。${state.b4same ? 'まん中で切ると、2人分になります。' : `問題と解答は、別の用紙になります。${half ? `（右半分が空く用紙が${half}枚）` : ''}`}`;
+  const L = b4List(), half = L.filter(x => x.key === 'q' && !x.two[1]).length;
+  $('#pB4n').textContent = !L.length ? '印刷する内容を選んでください' : `B4横で ${L.length}枚。${half ? (state.b4memo ? '問題の右半分は、白紙の計算用紙になります。' : `問題の最後の1枚は、右半分が白紙です（計算用紙に使えます）。`) : ''}問題と解答は、別の用紙になります。`;
   if (IOS()) $('#pGo').textContent = 'B4のPDFを作る';
 }
 $('#pPaper').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { state.paper = b.dataset.v; save(); ansGuard(); } });
-$('#pSame').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { state.b4same = !!b.dataset.v; save(); ansGuard(); } });
+$('#pMemo').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { state.b4memo = !!b.dataset.v; save(); ansGuard(); } });
 /** iPhone・iPad：B4のPDFを作り、できたらボタンを「印刷・保存する」に変える（共有の画面は、押したその場でしか開けないため） */
 async function b4Ready(pairs) {
   const me = ++b4Busy, go = $('#pGo'); go.disabled = true;

@@ -3,11 +3,12 @@
    ・iPhone・iPad：Safari は @page の大きさを無視するので、B4横のPDFを作って共有する */
 const B4 = { w: 364, h: 257, k: .8633 };   // mm（JIS B4 横）と、A4 を半分におさめる倍率
 
-/** A4の用紙を2枚ずつの組にする。問題と解答は同じ用紙にのせない。版（A版・B版）が2枚以上のときは、版のかわり目でも分ける */
-function b4Pairs(sets, same, variants = 1) {
+/** A4の用紙を2枚ずつの組にする。問題と解答は同じ用紙にのせない。版（A版・B版）が2枚以上のときは、版のかわり目でも分ける。
+    memo：問題を左に1枚ずつ置き、右半分は白紙（計算用紙）にする */
+function b4Pairs(sets, memo, variants = 1) {
   const out = [];
   for (const { key, pages } of sets) {
-    if (same) { for (const p of pages) out.push({ key, two: [p, p] }); continue; }
+    if (memo && key === 'q') { for (const p of pages) out.push({ key, two: [p, null] }); continue; }
     const per = key === 'q' && variants > 1 && pages.length % variants === 0 ? pages.length / variants : 1;
     const step = per > 1 ? per : pages.length;
     for (let s = 0; s < pages.length; s += step) {
