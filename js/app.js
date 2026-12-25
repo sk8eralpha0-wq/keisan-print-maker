@@ -34,7 +34,7 @@ const DEFAULT = {
   cols: 2, space: 'b', paperSet: false, paperVer: 0, title: '計算プリント', ptitle: '', ptFor: [], keepTitle: false, meta: true, qr: true, gradeAns: false, remedy: null, expDetail: false, hint: 0, score: true, showAns: false,
   types: {}, cfgs: {}, terms: {}, tn: {},
   seed: 0, ver: RULE_VER, rerolls: {}, retry: null, variant: 0, variants: 1, step: null, stepN: null, stepTip: true,
-  grade: 1, view: 'q', print: { q: true, a: true, e: false },
+  grade: 1, view: 'q', print: { q: true, a: true, e: false }, paper: 'a4', b4same: false,
 };
 let state = load();
 let problems = [];
@@ -382,7 +382,7 @@ function emptyHTML() {
         ${card('quick', '⚡', 'すぐにプリントを作る', 'おすすめセット・お気に入りから')}
         ${card('grade', '✓', '採点して対策プリントを作る', 'まちがえた問題に合わせて、自動で選びます')}
       </div>
-      <p class="mini">選ぶと、ここにプリントが表示されます。右上の <b>印刷・PDF</b> で印刷できます。</p>
+      <p class="mini">選ぶと、ここにプリントが表示されます。<b>印刷</b> で印刷できます。</p>
     </div>`;
 }
 function applyViewAndPrint() {
@@ -1122,7 +1122,45 @@ function ansGuard() {
   const on = state.showAns && $('#pQ').checked;
   $('#pAnsBox').hidden = !on;
   $('#pGo').textContent = !on ? '印刷画面を開く' : $('#dlgPrint input[name="pAns"]:checked').value === 'off' ? '答えを消して印刷画面を開く' : '答え入りで印刷画面を開く';
+  paperGuard();
 }
+/** 用紙（A4 か、B4に2枚か）に合わせて、枚数の知らせとボタンを変える */
+const IOS = () => document.documentElement.classList.contains('ios');
+let b4File = null, b4Busy = 0;   // 作ったPDF（iPhone・iPad）と、作っている途中の番号
+const b4List = () => b4Pairs(['q', 'a', 'e'].filter(k => $(`#p${k.toUpperCase()}`).checked).map(key => ({ key, pages: [...$(`.set[data-set="${key}"]`).querySelectorAll('.page')] })), state.b4same, state.retry ? 1 : state.variants || 1);
+function paperGuard() {
+  const b4 = state.paper === 'b4';
+  b4File = null; b4Busy++; $('#pGo').disabled = false;
+  $('#dlgPrint').classList.toggle('b4', b4); $('#pB4').hidden = !b4;
+  $$('#pPaper button').forEach(b => { const on = b.dataset.v === state.paper; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  $$('#pSame button').forEach(b => { const on = !!b.dataset.v === state.b4same; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  if (!b4) return;
+  const L = b4List(), half = L.filter(x => !x.two[1]).length;
+  $('#pB4n').textContent = !L.length ? '印刷する内容を選んでください' : `B4横で ${L.length}枚。${state.b4same ? 'まん中で切ると、2人分になります。' : `問題と解答は、別の用紙になります。${half ? `（右半分が空く用紙が${half}枚）` : ''}`}`;
+  if (IOS()) $('#pGo').textContent = 'B4のPDFを作る';
+}
+$('#pPaper').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { state.paper = b.dataset.v; save(); ansGuard(); } });
+$('#pSame').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { state.b4same = !!b.dataset.v; save(); ansGuard(); } });
+/** iPhone・iPad：B4のPDFを作り、できたらボタンを「印刷・保存する」に変える（共有の画面は、押したその場でしか開けないため） */
+async function b4Ready(pairs) {
+  const me = ++b4Busy, go = $('#pGo'); go.disabled = true;
+  try {
+    const blob = await b4MakePdf(pairs, (i, n) => { if (me === b4Busy) go.textContent = `作っています… ${i + 1} / ${n}`; });
+    if (me !== b4Busy) return;
+    b4File = new File([blob], `${(state.title || 'プリント').replace(/[\\/:*?"<>|]/g, '')}_B4.pdf`, { type: 'application/pdf' });
+    go.textContent = '印刷・保存する';
+  } catch (err) {
+    if (me !== b4Busy) return;
+    console.error(err); go.textContent = 'B4のPDFを作る'; $('#pB4n').textContent = 'PDFを作れませんでした。もう一度押すか、枚数をへらしてください。';
+  }
+  go.disabled = false;
+}
+async function b4Share() {
+  if (navigator.canShare && navigator.canShare({ files: [b4File] })) {
+    try { await navigator.share({ files: [b4File] }); } catch (err) { if (err.name !== 'AbortError') window.open(URL.createObjectURL(b4File)); }
+  } else window.open(URL.createObjectURL(b4File));
+}
+$('#dlgPrint').addEventListener('close', () => { b4Busy++; });
 $('#dlgPrint').addEventListener('change', ansGuard);
 $('#btnPrint').addEventListener('click', () => openPrint());
 /** 印刷する内容をきく。made：いま作ったプリントの知らせ（対策プリントを作った直後） */
@@ -1137,11 +1175,16 @@ function openPrint(made) {
 // 印刷は、ボタンを押したその場で呼ぶ。iPhone の Safari は、それでも2回目から「自動的に印刷することは禁止」と確認を出す
 // （アプリからは消せない。「許可」で進めることを、印刷する内容の画面に書いている）
 $('#pGo').addEventListener('click', (e) => {
-  e.preventDefault(); $('#dlgPrint').close();
+  e.preventDefault();
+  const b4 = state.paper === 'b4', pdf = b4 && IOS();
+  if (pdf && b4File) { b4Share(); return; }
+  if (!pdf) $('#dlgPrint').close();
   state.print = { q: $('#pQ').checked, a: $('#pA').checked, e: $('#pE').checked };
   if (!state.print.q && !state.print.a && !state.print.e) { toast('印刷する内容を選んでください'); return; }
   if (state.showAns && state.print.q && $('#dlgPrint input[name="pAns"]:checked').value === 'off') { state.showAns = false; $('#optAns').checked = false; }
-  applyViewAndPrint(); save(); recordHist();
+  applyViewAndPrint(); save(); recordHist(); b4Clear();
+  if (pdf) { b4Ready(b4List()); return; }
+  if (b4) b4Build(b4List());
   // iPhone は、印刷用の形に組み直すときに画面の位置がずれる。閉じたら元の場所にもどす
   const y = window.scrollY, back = () => { if (Math.abs(window.scrollY - y) > 4) window.scrollTo({ top: y, behavior: 'instant' }); };
   window.addEventListener('afterprint', () => { back(); setTimeout(back, 300); }, { once: true });

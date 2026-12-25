@@ -381,6 +381,13 @@ i { font-style: italic; }
   .ios .page-wrap:has(.lastp) { break-after: auto; page-break-after: auto; }
   .ios .page { height: 297mm; transform: scale(var(--ios)); transform-origin: 50% 0; break-after: auto; page-break-after: auto; }
   .prob.flash { animation: none; }
+  /* B4横に2枚 */
+  body.b4 .layout { display: none !important; }
+  body.b4 #b4 { display: block; }
+  .b4s { display: flex; width: 364mm; height: 256.5mm; overflow: hidden; break-after: page; page-break-after: always; break-inside: avoid; }
+  .b4s:last-child { break-after: auto; page-break-after: auto; }
+  .b4h.set.print { display: block !important; flex: none; width: 182mm; height: 256.5mm; overflow: hidden; }
+  .b4h .page { height: 297mm; margin-left: .35mm; transform: scale(.8633); transform-origin: 0 0; break-after: auto; page-break-after: auto; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 .gtag { display: inline-block; white-space: nowrap; margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 17px; color: var(--accent, #3b5bdb); background: color-mix(in srgb, var(--accent, #3b5bdb) 12%, transparent); vertical-align: 1px; }
@@ -583,6 +590,10 @@ body.is-empty #btnUndo, body.is-empty #btnPaper { visibility: visible; }
 :root { --ios: .94; }
 .ios-only, .ios .not-ios { display: none; } .ios .ios-only { display: block; }
 .p-made { margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); font-size: 13.5px; }
+#b4 { display: none; }
+.p-paper { display: flex; align-items: center; gap: 10px; margin-top: 10px; } .p-paper > span { flex: none; width: 56px; font-size: 13px; font-weight: 700; } .p-paper .seg { flex: 1; }
+.p-b4n { margin: 8px 0 0 66px; font-size: 12.5px; color: var(--muted); }
+.dlg:not(.b4) .for-b4, .dlg.b4 .for-a4 { display: none !important; }
 .mbar { display: none; }
 @media (max-width: 1499px) { .pv-toolbar .lg { display: none; } }
 @media (max-width: 900px) {
@@ -886,5 +897,6 @@ body.view-e:not(.is-empty) .exp-only { display: inline-flex !important; }
 /* スマホ：印刷する内容は下から出し、「印刷画面を開く」を親指のとどく所に置く */
 @media (max-width: 600px) {
   #dlgPrint { margin: auto 0 0; width: 100%; max-width: 100%; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  #dlgPrint .dlg-actions { position: sticky; bottom: 0; background: #fff; padding: 8px 0 12px; margin-bottom: -12px; }
   #dlgPrint .dlg-actions .btn { min-height: 48px; } #dlgPrint #pGo { flex: 1; font-size: 15px; }
 }

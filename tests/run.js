@@ -11,7 +11,7 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
-const FILES = ['math', 'expr', 'units', 'drills', 'elem', 'elem2', 'graph', 'wordfig', 'word', 'geomfig', 'geom', 'proof', 'basic', 'data', 'func', 'draw', 'grade', 'code', 'presets', 'steps', 'qr', 'remedy'];
+const FILES = ['math', 'expr', 'units', 'drills', 'elem', 'elem2', 'graph', 'wordfig', 'word', 'geomfig', 'geom', 'proof', 'basic', 'data', 'func', 'draw', 'grade', 'code', 'presets', 'steps', 'qr', 'remedy', 'b4'];
 const args = process.argv.slice(2);
 const FULL = args.includes('--full');
 const UPDATE = args.includes('--update');
@@ -19,12 +19,12 @@ const SHOW = args.includes('--show') ? (args[args.indexOf('--show') + 1] || 'all
 const N = FULL ? 150 : 25;
 
 /* ---------- アプリのスクリプトを読み込む ---------- */
-const ctx = { console };
+const ctx = { console, TextEncoder, Blob };
 vm.createContext(ctx);
 const src = FILES.map(f => fs.readFileSync(path.join(ROOT, 'js', f + '.js'), 'utf8')).join('\n;\n') +
-  '\n;Object.assign(this, { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, tnList, syncTn, scaleTn, stepCount, typeBit, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput, qrMatrix, qrMul, QR_EC, QR_MASK, qrCodewords, buildRemedy, baseOf, preSlots, PRE_TYPE, PRE_UNIT, slotKey, stepOfSlot });';
+  '\n;Object.assign(this, { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, tnList, syncTn, scaleTn, stepCount, typeBit, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput, qrMatrix, qrMul, QR_EC, QR_MASK, qrCodewords, buildRemedy, baseOf, preSlots, PRE_TYPE, PRE_UNIT, slotKey, stepOfSlot, b4Pairs, b4Pdf });';
 vm.runInContext(src, ctx, { filename: 'app-scripts.js' });
-const { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, tnList, syncTn, scaleTn, stepCount, typeBit, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput, qrMatrix, qrMul, QR_EC, QR_MASK, qrCodewords, buildRemedy, baseOf, preSlots, PRE_TYPE, PRE_UNIT, slotKey, stepOfSlot } = ctx;
+const { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, tnList, syncTn, scaleTn, stepCount, typeBit, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput, qrMatrix, qrMul, QR_EC, QR_MASK, qrCodewords, buildRemedy, baseOf, preSlots, PRE_TYPE, PRE_UNIT, slotKey, stepOfSlot, b4Pairs, b4Pdf } = ctx;
 
 /* ---------- 結果の記録 ---------- */
 const results = [];
@@ -824,6 +824,28 @@ if (UPDATE || !fs.existsSync(SNAP_FILE)) {
       check(a[i] === b[i], `${key} の ${i + 1}問目: 「${a[i]}」→「${b[i]}」に変わりました`);
     }
   }
+}
+
+/* ---------- B4に2枚 ---------- */
+section('B4に2枚');
+{
+  const show = (r) => r.map(x => x.key + x.two.map(p => p || '-').join('')).join(' ');
+  const is = (sets, same, v, want) => { const got = show(b4Pairs(sets, same, v)); check(got === want, `ならべ方がちがいます：${got}（正しくは ${want}）`); };
+  is([{ key: 'q', pages: ['1', '2', '3'] }, { key: 'a', pages: ['x'] }], false, 1, 'q12 q3- ax-');          // 問題と解答をまぜない
+  is([{ key: 'q', pages: ['1'] }, { key: 'a', pages: ['x'] }], true, 1, 'q11 axx');
+  is([{ key: 'q', pages: ['A', 'B'] }], false, 2, 'qAB');                                                     // 1枚ずつの版は、となりにならべる
+  is([{ key: 'q', pages: ['A1', 'A2', 'A3', 'B1', 'B2', 'B3'] }], false, 2, 'qA1A2 qA3- qB1B2 qB3-');       // 版のかわり目で分ける
+  is([], false, 1, '');
+  // PDF：相互参照表の位置に、その番号のものが本当にあるか
+  const img = { w: 2, h: 3, data: new Uint8Array([255, 216, 0, 255, 217]) };
+  const parts = []; const B = ctx.Blob; ctx.Blob = class { constructor(p) { parts.push(...p.map(x => Buffer.from(x))); } };
+  b4Pdf([img, img, img], [[0, 1], [2, null], [0, 0]]); ctx.Blob = B;
+  const pdf = Buffer.concat(parts).toString('latin1'), at = +pdf.match(/startxref\n(\d+)/)[1];
+  check(pdf.slice(at, at + 4) === 'xref', 'PDFの表の位置がちがいます');
+  const rows = pdf.slice(at).match(/\d{10} 00000 n /g);
+  check(rows.length === 11, 'PDFの部品の数がちがいます：' + rows.length);
+  rows.forEach((r, i) => check(pdf.startsWith(`${i + 1} 0 obj`, +r.slice(0, 10)), `PDFの部品${i + 1}の位置がちがいます`));
+  check((pdf.match(/MediaBox \[0 0 1031\.81 728\.50\]/g) || []).length === 3, 'PDFの用紙がB4横ではありません');
 }
 
 /* ---------- 例題と解説の表示（確認用） ---------- */
