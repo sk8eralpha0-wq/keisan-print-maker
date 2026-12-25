@@ -355,7 +355,7 @@ function renderSheets() {
   $('#cntE').textContent = cnt('e') + '枚';
   if (PRACTICE) $('#cntP').textContent = problems.length + '問';
   $('#mTotal').textContent = problems.length;
-  $('#mGo').disabled = !problems.length; mGoLabel();
+  $('#mGo').disabled = $('#mPrint').disabled = !problems.length; mGoLabel();
   $('#codeText').textContent = toCode(state);
   const sp = spaceFor(problems), per = sp.rows * state.cols;
   const sheets = Math.ceil(Math.max(problems.length, 1) / per);
@@ -963,12 +963,12 @@ $('#optMeta').addEventListener('change', (e) => { state.meta = e.target.checked;
 $('#optQr').addEventListener('change', (e) => { state.qr = e.target.checked; update({ panel: false }); });
 $('#btnUndo').addEventListener('click', undo);
 /* スマホ：下のバーで設定とプリントを行き来する */
-$('#mGo').addEventListener('click', () => { if (seeing()) openPrint(); else $('#preview').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-/** プリントが画面に見えているか。見えているあいだは、下のボタンを「印刷」にする */
-const seeing = () => $('#sets').getBoundingClientRect().top < window.innerHeight * .6;
-const mGoLabel = () => { const t = seeing() ? '🖨 印刷する' : 'プリントを見る ↓'; if ($('#mGo').textContent !== t) $('#mGo').textContent = t; };
+$('#mGo').addEventListener('click', () => { if (seeing()) window.scrollTo({ top: 0, behavior: 'smooth' }); else $('#preview').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+$('#mPrint').addEventListener('click', () => openPrint());
+/** プリントが画面に見えているか。見えているあいだは、行き来のボタンを「設定にもどる」にする */
+const seeing = () => problems.length > 0 && $('#sets').getBoundingClientRect().top < window.innerHeight * .6;
+const mGoLabel = () => { const t = seeing() ? '⚙ 設定にもどる' : 'プリントを見る ↓'; if ($('#mGo').textContent !== t) $('#mGo').textContent = t; };
 for (const ev of ['scroll', 'resize']) window.addEventListener(ev, mGoLabel, { passive: true });
-$('#mSet').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 $('#btnPaper').addEventListener('click', () => {
   const c = $('#paperCard'); c.scrollIntoView({ behavior: 'smooth', block: 'start' });
   c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash');
