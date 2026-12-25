@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="計算プリント">
-  <link rel="stylesheet" href="css/style.css?v=2026122816">
+  <link rel="stylesheet" href="css/style.css?v=2026122817">
 </head>
 <body>
   <header class="topbar no-print">
@@ -21,6 +21,7 @@
       <div><b>計算プリントメーカー</b><small>小学校の計算〜中3「数と式」・グラフ・文章題・図形</small></div>
     </div>
     <div class="top-actions">
+      <button id="btnGrade" class="btn ghost" title="プリントの正誤を入れると、まちがいに合わせた対策プリントを自動で作ります">✓ 採点</button>
       <button id="btnRetry" class="btn ghost" title="配ったプリントのコードと、まちがえた問題の番号から、同じ型の類題を作ります">↺ 類題<span class="lg">プリント</span></button>
       <button id="btnShare" class="btn ghost" title="このプリントをそのまま開けるリンクをコピーします（ほかの先生と共有）">🔗 <span class="lg">共有</span>リンク</button>
       <button id="btnPrint" class="btn primary">🖨 印刷<span class="lg">・PDF</span></button>
@@ -103,6 +104,7 @@
           <input type="text" id="optTitle" maxlength="30" autocomplete="off" placeholder="例：分数の計算リハビリ①"></label>
         <label class="switch"><input type="checkbox" id="optKeepTitle"><span></span>単元を変えても、この題名を使い続ける<small>（オフ：自動で外します）</small></label>
         <label class="switch"><input type="checkbox" id="optMeta"><span></span>学年・レベル・単元名を印刷する<small>（オフ：問題数だけ）</small></label>
+        <label class="switch"><input type="checkbox" id="optQr"><span></span>採点用のQRコードを入れる<small>（読み取ると採点画面が開きます）</small></label>
         <div class="row2">
           <div><span class="mini">1ページの列</span>
             <div class="seg small" id="optCols"><button data-v="1">1列</button><button data-v="2">2列</button></div></div>
@@ -114,7 +116,7 @@
         <div><span class="mini">数ちがいプリント <small>同じ型の並びで数だけを変えたプリントを、まとめて作ります（席どなり・再テスト用）</small></span>
           <div class="seg small" id="optVariants"><button data-v="1">なし</button><button data-v="2">A・B</button><button data-v="3">A〜C</button><button data-v="4">A〜D</button><button data-v="5">5枚</button><button data-v="10">10枚</button></div></div>
         <label class="switch"><input type="checkbox" id="optScore"><span></span>点数らんを入れる</label>
-        <label class="switch" id="optTipRow"><input type="checkbox" id="optTip"><span></span>例題とポイントを入れる<small>（ステップ学習のとき）</small></label>
+        <label class="switch" id="optTipRow"><input type="checkbox" id="optTip"><span></span>例題とポイントを入れる<small>（ステップ学習・対策プリントのとき）</small></label>
         <p class="hint" id="pageInfo"></p>
       </section>
     </aside>
@@ -137,7 +139,8 @@
         <button id="btnNew" class="btn accent" title="同じ条件のまま、数字を変えた問題に作り直します">🎲 別の問題にする</button>
       </div>
       <div class="banner no-print" id="retryBanner" hidden>
-        <span><span id="retryKind">類題プリント</span>を表示しています（<b id="retryInfo"></b>）</span>
+        <span><span id="retryKind">類題プリント</span>を表示しています（<b id="retryInfo"></b>）　<span id="retryNote"></span></span>
+        <button id="btnBackGrade" class="link" hidden>採点にもどる</button>
         <button id="btnExitRetry" class="link">ふつうの作成に戻る</button>
       </div>
       <p class="pv-hint no-print sheet-only">気に入らない問題は、マウスを合わせて <b>↻</b> を押すと、その1問だけ作り直せます。</p>
@@ -159,6 +162,31 @@
         <button id="rGo" value="ok" class="btn primary">作成する</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="dlgGrade" class="dlg grade" aria-label="採点">
+    <div class="g-wrap">
+      <div class="g-head"><h3>採点</h3><button type="button" id="gClose" class="g-x" aria-label="閉じる">×</button></div>
+      <div class="g-body" id="gBody">
+        <div id="gStart">
+          <p class="hint">プリントの右上の<b>QRコード</b>をスマホのカメラで読み取ると、そのプリントの採点画面が開きます。パソコンでは、プリントの下の<b>コード</b>を入れてください。</p>
+          <div class="g-code"><input type="text" id="gCode" placeholder="例：1TGA-IA-1P67T" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="プリントのコード"><button type="button" id="gOpen" class="btn primary">採点する</button></div>
+          <p class="err" id="gErr"></p>
+          <div id="gRecent" class="g-recent"></div>
+        </div>
+        <div id="gMain">
+          <div class="g-info"><div><b id="gName"></b><small>コード <span id="gCodeNow"></span></small></div><button type="button" id="gOther" class="link">別のプリント</button></div>
+          <div class="g-tools"><span class="g-tip">まちがえた問題を押すと <b>×</b> になります</span><label class="switch compact"><input type="checkbox" id="gAns"><span></span>答えを表示</label></div>
+          <ol class="g-list" id="gList"></ol>
+          <div class="g-plan" id="gPlan"></div>
+        </div>
+      </div>
+      <div class="g-foot" id="gFoot">
+        <div class="g-row"><span class="g-score" id="gScore"></span><button type="button" id="gReset" class="link">全部 ○ にもどす</button><span class="grow"></span>
+          <div class="seg small" id="gNum" role="group" aria-label="対策プリントの問題数"><button type="button" data-n="0" title="まちがえた型の数に合わせて、10・20・30問にします">おまかせ</button><button type="button" data-n="10">10問</button><button type="button" data-n="20">20問</button><button type="button" data-n="30">30問</button></div></div>
+        <button type="button" id="gGo" class="btn primary">対策プリントを作る</button>
+      </div>
+    </div>
   </dialog>
 
   <dialog id="dlgFav" class="dlg">
@@ -236,27 +264,29 @@
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
-  <script src="js/math.js?v=2026122816"></script>
-  <script src="js/expr.js?v=2026122816"></script>
-  <script src="js/units.js?v=2026122816"></script>
-  <script src="js/drills.js?v=2026122816"></script>
-  <script src="js/elem.js?v=2026122816"></script>
-  <script src="js/elem2.js?v=2026122816"></script>
-  <script src="js/graph.js?v=2026122816"></script>
-  <script src="js/wordfig.js?v=2026122816"></script>
-  <script src="js/word.js?v=2026122816"></script>
-  <script src="js/geomfig.js?v=2026122816"></script>
-  <script src="js/geom.js?v=2026122816"></script>
-  <script src="js/proof.js?v=2026122816"></script>
-  <script src="js/basic.js?v=2026122816"></script>
-  <script src="js/data.js?v=2026122816"></script>
-  <script src="js/func.js?v=2026122816"></script>
-  <script src="js/draw.js?v=2026122816"></script>
-  <script src="js/grade.js?v=2026122816"></script>
-  <script src="js/code.js?v=2026122816"></script>
-  <script src="js/presets.js?v=2026122816"></script>
-  <script src="js/steps.js?v=2026122816"></script>
-  <script src="js/app.js?v=2026122816"></script>
+  <script src="js/math.js?v=2026122817"></script>
+  <script src="js/expr.js?v=2026122817"></script>
+  <script src="js/units.js?v=2026122817"></script>
+  <script src="js/drills.js?v=2026122817"></script>
+  <script src="js/elem.js?v=2026122817"></script>
+  <script src="js/elem2.js?v=2026122817"></script>
+  <script src="js/graph.js?v=2026122817"></script>
+  <script src="js/wordfig.js?v=2026122817"></script>
+  <script src="js/word.js?v=2026122817"></script>
+  <script src="js/geomfig.js?v=2026122817"></script>
+  <script src="js/geom.js?v=2026122817"></script>
+  <script src="js/proof.js?v=2026122817"></script>
+  <script src="js/basic.js?v=2026122817"></script>
+  <script src="js/data.js?v=2026122817"></script>
+  <script src="js/func.js?v=2026122817"></script>
+  <script src="js/draw.js?v=2026122817"></script>
+  <script src="js/grade.js?v=2026122817"></script>
+  <script src="js/code.js?v=2026122817"></script>
+  <script src="js/presets.js?v=2026122817"></script>
+  <script src="js/steps.js?v=2026122817"></script>
+  <script src="js/qr.js?v=2026122817"></script>
+  <script src="js/remedy.js?v=2026122817"></script>
+  <script src="js/app.js?v=2026122817"></script>
   <script>
     // アプリとしてインストールでき、ネットがなくても開けるようにする（https か localhost のときだけ）
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {

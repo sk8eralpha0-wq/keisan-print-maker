@@ -31,7 +31,7 @@ const ELEM_GROUPS = [
 const DEFAULT = {
   counts: {},
   level: '1', intOnly: true, order: 'G',
-  cols: 2, space: 'b', paperSet: false, paperVer: 0, title: '計算プリント', ptitle: '', ptFor: [], keepTitle: false, meta: true, expDetail: false, hint: 0, score: true, showAns: false,
+  cols: 2, space: 'b', paperSet: false, paperVer: 0, title: '計算プリント', ptitle: '', ptFor: [], keepTitle: false, meta: true, qr: true, gradeAns: false, remedy: null, expDetail: false, hint: 0, score: true, showAns: false,
   types: {}, cfgs: {}, terms: {}, tn: {},
   seed: 0, ver: RULE_VER, rerolls: {}, retry: null, variant: 0, variants: 1, step: null, stepN: null, stepTip: true,
   grade: 1, view: 'q', print: { q: true, a: true, e: false },
@@ -58,7 +58,7 @@ function load() {
   if (st.paperVer !== 1 || st.paperSet) Object.assign(st, { cols: 2, space: 'b', paperSet: false, paperVer: 1 });
   // 開いたときは、単元を何も選んでいない状態から始める（前回の選択・ステップ・類題は持ちこさない。用紙やレベルの設定は残す）
   // 共有リンク・保存したリンク（#c=…）で開いたときは、このあと applyHash がその選択を入れる
-  Object.assign(st, { counts: {}, types: {}, cfgs: {}, terms: {}, tn: {}, retry: null, step: null, rerolls: {}, variant: 0, title: DEFAULT.title, ptitle: '', ptFor: [], showAns: false });
+  Object.assign(st, { counts: {}, types: {}, cfgs: {}, terms: {}, tn: {}, retry: null, remedy: null, step: null, rerolls: {}, variant: 0, title: DEFAULT.title, ptitle: '', ptFor: [], showAns: false });
   for (const id of Object.keys(st.counts)) if (!UNIT_BY_ID[id]) delete st.counts[id];
   if (st.retry && st.retry.some(x => !UNIT_BY_ID[x.u])) st.retry = null;
   // 題名は入力しない（ステップ・おすすめセット・類題では自動でつく）。以前に入力した題名は戻す
@@ -81,9 +81,18 @@ function metaText(problems) {
   const us = [...new Set(problems.map(p => p.u))].map(id => UNIT_BY_ID[id]);
   const grades = [...new Set(us.map(u => u.g || u.gl).filter(Boolean))].sort((a, b) => (a % G_ELEM) - (b % G_ELEM)).map(gradeName).join('・');
   const lvs = [...new Set(problems.map(p => p.l))].sort();
-  const lvText = state.retry ? '類題' : levelName(state.level);
+  const lvText = state.retry ? (state.remedy ? '対策' : '類題') : levelName(state.level);
   const names = us.length <= 3 ? us.map(u => u.name).join('・') : `${us.length}単元`;
-  return `${grades || '—'}　${lvText}${lvs.length > 1 && !state.retry && state.level === 'M' ? `（LV${lvs[0]}〜${lvs[lvs.length - 1]}）` : ''}　${names}　全${problems.length}問`;
+  // 対策プリントは、下の学年にもどる問題が入ることがあるので、学年は書かない
+  return `${state.retry && state.remedy ? '' : `${grades || '—'}　`}${lvText}${lvs.length > 1 && !state.retry && state.level === 'M' ? `（LV${lvs[0]}〜${lvs[lvs.length - 1]}）` : ''}　${names}　全${problems.length}問`;
+}
+/** 採点用のQR：スマホのカメラで読むと、このプリントの採点画面が開く。手元（localhost など）で作ったときも、公開しているページを開く */
+const QR_BASE = location.protocol === 'https:' ? location.origin + location.pathname.replace(/index\.html$/, '') : 'https://sk8eralpha0-wq.github.io/keisan-print-maker/';
+const qrCache = new Map();
+function qrFor(code) {
+  if (!qrCache.has(code)) { if (qrCache.size > 60) qrCache.clear(); qrCache.set(code, qrSvg(QR_BASE + '#g=' + code)); }
+  const svg = qrCache.get(code);
+  return svg ? `<div class="qr">${svg}</div>` : '';
 }
 function header(kind, S) {
   // 題名は印刷しない。解答・解説と A/B版の印、学年・レベル・単元の行だけ
@@ -100,7 +109,8 @@ function header(kind, S) {
   // 題名（先生が入れたときだけ）。学年・レベルを出さない設定なら問題数だけ
   const ttl = state.ptitle ? `<span class="ptitle">${esc(state.ptitle)}</span>` : '';
   const meta = state.meta !== false ? metaText(problems) : `全${problems.length}問`;
-  return `<div class="sh">
+  const qr = isQ && state.qr !== false ? qrFor(code) : '';
+  return `<div class="sh${qr ? ' hasqr' : ''}">${qr}
       <div class="sh-top"><div class="sh-meta">${marks}${ttl}<span class="mtext">${meta}</span></div>${right}</div>${fields}
     </div>`;
 }
@@ -112,6 +122,10 @@ function chunk(arr, n) { const out = []; for (let i = 0; i < arr.length; i += n)
 
 /** ステップ学習の「ポイント」と例題（問題用紙の1枚目の上） */
 function stepBox() {
+  if (state.retry && state.remedy && state.stepTip) { // 対策プリント：まちがえた型のポイント
+    const tips = state.remedy.tips.map(r => stepFromRef(r)).filter(Boolean).map(x => STEPS[x.t].steps[x.s].tip);
+    return tips.length ? `<div class="stepbox sb-tips"><div class="sb-row"><span class="sb-k">ポイント</span><span>${tips.map(t => `<span class="tipl">${esc(t)}</span>`).join('')}</span></div></div>` : '';
+  }
   if (!state.step || !state.stepTip || state.retry) return '';
   const T = STEPS[state.step.t], s = T && T.steps[state.step.s];
   if (!s) return '';
@@ -183,7 +197,7 @@ function renderQuestions(S) {
   // 例題の枠のぶん、1枚目は行を減らす
   const box = stepBox();
   // 問題を並べられる高さは約243mm。例題の枠（約21mm、途中式が → でつながる形は約30mm）が入りきらないときだけ、1枚目の行を減らす
-  const boxH = box ? (box.includes('sb-fig') || sp.hn ? boxHeight(box) + 3 : box.includes('sb-flow') ? 30 : 21) : 0;
+  const boxH = box ? (box.includes('sb-fig') || box.includes('sb-tips') || sp.hn ? boxHeight(box) + 3 : box.includes('sb-flow') ? 30 : 21) : 0;
   // 基本の形では、例題の枠があっても10問のまま1枚に入れる（行の高さを少しつめる）
   const fit = box && sp.key === 'b' && !sp.hn ? Math.min(sp.h, (236 - boxHeight(box)) / sp.rows) : sp.h;
   const cut = box && (sp.key !== 'b' || sp.hn) ? Math.max(0, Math.ceil((sp.rows * sp.h + boxH - 243) / sp.h)) * cols : 0;
@@ -351,7 +365,9 @@ function renderSheets() {
   $('#retryBanner').hidden = !state.retry;
   if (state.retry) {
     $('#retryInfo').textContent = `${problems.length}問`;
-    $('#retryKind').textContent = state.title === '苦手克服プリント' ? '苦手な型だけのプリント' : '類題プリント';
+    $('#retryKind').textContent = state.remedy ? '対策プリント' : state.title === '苦手克服プリント' ? '苦手な型だけのプリント' : '類題プリント';
+    $('#retryNote').textContent = (state.remedy && state.remedy.note) || '';
+    $('#btnBackGrade').hidden = !(state.remedy && state.remedy.from);
   }
   history.replaceState(null, '', '#' + shareHash());
 }
@@ -364,7 +380,7 @@ function emptyHTML() {
         ${card('step', '🪜', '苦手なところから練習する', 'ステップ学習で、基礎から少しずつ')}
         ${card('unit', '🧩', '問題を組み合わせる', '単元・型・問題数を自由に決める')}
         ${card('quick', '⚡', 'すぐにプリントを作る', 'おすすめセット・お気に入りから')}
-        ${card('retry', '↺', 'まちがえた問題を復習する', '配ったプリントのコードから類題を作る')}
+        ${card('grade', '✓', '採点して対策プリントを作る', 'まちがえた問題に合わせて、自動で選びます')}
       </div>
       <p class="mini">選ぶと、ここにプリントが表示されます。右上の <b>印刷・PDF</b> で印刷できます。</p>
     </div>`;
@@ -517,9 +533,10 @@ function renderPanel() {
   { const T = state.step && STEPS[state.step.t], s = T && T.steps[state.step.s]; $('#optTitle').placeholder = s ? `例：${s.name}` : '例：分数の計算リハビリ①'; }
   $('#optKeepTitle').checked = !!state.keepTitle;
   $('#optMeta').checked = state.meta !== false;
+  $('#optQr').checked = state.qr !== false;
   $('#btnUndo').disabled = !undoStack.length;
   $('#optTip').checked = state.stepTip !== false;
-  $('#optTipRow').classList.toggle('dim', !state.step);
+  $('#optTipRow').classList.toggle('dim', !state.step && !(state.retry && state.remedy));
   renderLadder();
   $('#optAns').checked = state.showAns;
   $('#optDetail').checked = !!state.expDetail;
@@ -695,7 +712,7 @@ function changeSettings(fn, fresh = false) {
   if (/^ステップ\d+　/.test(state.title) || PRESETS.some(p => (p.title || p.name) === state.title)) state.title = DEFAULT.title; // ステップの題名も外す（ステップを選び直すときは goStep が付け直す）
   fn();
   const off = syncTn(state);
-  state.retry = null; settleTitle(before, fresh);
+  state.retry = null; state.remedy = null; settleTitle(before, fresh);
   state.ver = RULE_VER; // 条件を変えたら最新の版で作る
   update({ resetRerolls: true });
   if (off.length) toast('レベルを変えたので、型ごとの問題数の指定を外しました', '元に戻す', undo);
@@ -943,6 +960,7 @@ $('#optKeepTitle').addEventListener('change', (e) => { state.keepTitle = e.targe
 $('#optHint').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { state.hint = +b.dataset.v; update({ panel: false }); } });
 $('#optDetail').addEventListener('change', (e) => { state.expDetail = e.target.checked; update({ panel: false }); });
 $('#optMeta').addEventListener('change', (e) => { state.meta = e.target.checked; update({ panel: false }); });
+$('#optQr').addEventListener('change', (e) => { state.qr = e.target.checked; update({ panel: false }); });
 $('#btnUndo').addEventListener('click', undo);
 /* スマホ：下のバーで設定とプリントを行き来する */
 $('#mGo').addEventListener('click', () => $('#preview').scrollIntoView({ behavior: 'smooth', block: 'start' }));
@@ -1058,7 +1076,7 @@ $('#sets').addEventListener('click', (e) => {
 });
 $('#sets').addEventListener('click', (e) => {
   const b = e.target.closest('.go-card'); if (!b) return;
-  if (b.dataset.go === 'retry') { $('#btnRetry').click(); return; }
+  if (b.dataset.go === 'grade') { openGrade(''); return; }
   state.mode = b.dataset.go; renderPanel(); save();
   $('#panel').scrollTop = 0;
   const first = { step: '#stepTopic', unit: '#gradeTabs button.on', quick: '#presetGrades button.on' }[b.dataset.go];
@@ -1066,7 +1084,7 @@ $('#sets').addEventListener('click', (e) => {
 });
 $('#btnExitRetry').addEventListener('click', () => {
   snap();
-  state.retry = null; state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0; state.title = state.title === '苦手克服プリント' ? '計算プリント' : state.title.replace(/（(再練習|類題)）$/, '');
+  state.retry = null; state.remedy = null; state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0; state.title = ['苦手克服プリント', '対策プリント'].includes(state.title) ? '計算プリント' : state.title.replace(/（(再練習|類題)）$/, '');
   update({ resetRerolls: true });
 });
 
@@ -1078,6 +1096,7 @@ async function copy(text, msg) {
 function shareHash() {
   const p = new URLSearchParams({ c: toCode(state), t: state.title, col: state.cols, sp: state.space, sc: state.score ? 1 : 0 });
   if (state.step && !state.retry) p.set('st', stepRef(state.step));
+  if (state.retry && state.remedy) p.set('rm', state.remedy.tips.join('_'));
   if (state.ptitle) p.set('pt', state.ptitle);
   if (state.meta === false) p.set('mt', '0');
   if (state.expDetail) p.set('ed', '1');
@@ -1142,7 +1161,7 @@ $('#rGo').addEventListener('click', (e) => {
   for (const n of nums) for (let k = 0; k < retryEach; k++) list.push({ ...slots[n - 1] });
   if (list.length > MAX_TOTAL) return err(`問題数が${MAX_TOTAL}問をこえます（${list.length}問）。1問につきの数を減らしてください。`);
   snap();
-  state.retry = list; state.intOnly = parsed.intOnly;
+  state.retry = list; state.remedy = null; state.intOnly = parsed.intOnly;
   if (state.view === 'p') state.view = 'q'; state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0; state.rerolls = {};
   if (!/（(再練習|類題)）$/.test(state.title)) state.title = (state.title || '計算プリント') + '（類題）';
   state.view = 'q';
@@ -1150,6 +1169,92 @@ $('#rGo').addEventListener('click', (e) => {
   update();
   toast(`${nums.length}問をもとに、類題を${list.length}問作りました${dropNote()}`);
 });
+
+/* ---------- 採点 → 対策プリント ----------
+ *  プリントのQR（…#g=コード）を読むか、コードを入れて開く。まちがえた問題を押すと × になり、対策プリントの中身がその場で決まる */
+let G = null; // { code, src, slots, ps, bad: Set, n: 問題数（0＝おすすめ）, seed }
+const gradeHash = () => '#g=' + G.code + (G.bad.size ? '&x=' + [...G.bad].map(i => i + 1).sort((a, b) => a - b).join('.') : '');
+/** QRの中身（URL）でも、コードだけでも受け取る */
+const codeIn = (t) => { const m = /[#&]g=([^&\s]+)/.exec(t) || /[#&]c=([^&\s]+)/.exec(t); let c = m ? m[1] : t; try { c = decodeURIComponent(c); } catch (e) { /* そのまま */ } return c.trim().toUpperCase(); };
+function gradeFromHash(hash = location.hash) {
+  if (!/^#g=/.test(hash)) return false;
+  const bad = (/&x=([\d.]+)/.exec(hash) || [, ''])[1].split('.').filter(Boolean).map(n => +n - 1);
+  openGrade(codeIn(hash), bad);
+  return true;
+}
+/** code が空なら、コードの入力から */
+function openGrade(code, bad = []) {
+  const src = code && fromCode(code);
+  G = null;
+  if (src) {
+    const st = { ...structuredClone(DEFAULT), ...src }, ps = buildProblems(st);
+    if (ps.length) G = { code, src, slots: ps.map(p => p.slot), ps, bad: new Set(bad.filter(i => i >= 0 && i < ps.length)), n: 0, seed: newSeed() };
+  }
+  $('#gStart').hidden = !!G; $('#gMain').hidden = !G; $('#gFoot').hidden = !G;
+  $('#gErr').textContent = code && !G ? 'このコードのプリントは開けませんでした。プリントの下に印刷されているコードを、そのまま入れてください。' : '';
+  if (G) renderGrade(); else {
+    $('#gCode').value = code || '';
+    const list = hist().slice(0, 6), now = problems.length ? [{ c: toCode(state), d: metaText(problems), k: '表示中' }] : [];
+    const items = [...now, ...list.map(h => ({ c: new URLSearchParams(h.hash).get('c'), d: h.name || h.desc, k: new Date(h.t).getMonth() + 1 + '/' + new Date(h.t).getDate() }))].filter((x, i, a) => a.findIndex(y => y.c === x.c) === i);
+    $('#gRecent').innerHTML = items.length ? `<span class="mini">最近のプリントから選ぶ</span>` + items.map(x => `<button type="button" class="g-rec" data-c="${esc(x.c)}"><i>${x.k}</i><span>${esc(x.d)}</span></button>`).join('') : '';
+  }
+  if (!$('#dlgGrade').open) $('#dlgGrade').showModal();
+  $('#gBody').scrollTop = 0;
+  if (G) { document.activeElement.blur(); history.replaceState(null, '', gradeHash()); }
+}
+function renderGrade() {
+  const us = [...new Set(G.ps.map(p => p.u))].map(id => UNIT_BY_ID[id].name);
+  $('#gName').textContent = us.length > 3 ? `${us.slice(0, 2).join('・')} ほか${us.length - 2}単元` : us.join('・');
+  $('#gCodeNow').textContent = G.code;
+  $('#gAns').checked = !!state.gradeAns;
+  $('#gList').innerHTML = G.ps.map((p, i) => {
+    const q = p.qe || p.q;
+    return `<li><button type="button" class="gi" data-i="${i}"><span class="gn">${p.n}</span><span class="gq">${q}</span><span class="ga"><span class="ga-in">${p.a}${p.draw && p.fig ? `<span class="gfa">${p.fig}</span>` : ''}</span></span><span class="gm" aria-hidden="true"></span></button></li>`;
+  }).join('');
+  renderMarks();
+}
+function renderMarks() {
+  const n = G.ps.length, bad = [...G.bad];
+  $('#dlgGrade').classList.toggle('show-ga', !!state.gradeAns);
+  $$('#gList .gi').forEach((b, i) => { const x = G.bad.has(i); b.classList.toggle('ng', x); b.setAttribute('aria-pressed', x); b.setAttribute('aria-label', `${i + 1}番　${x ? 'まちがい' : '正解'}`); });
+  $('#gScore').innerHTML = `<b>${n - bad.length}</b> / ${n}`;
+  $('#gReset').disabled = !bad.length;
+  const R = G.R = buildRemedy(G.slots, bad, G.n, G.seed);
+  $$('#gNum button').forEach(b => b.classList.toggle('on', +b.dataset.n === G.n));
+  $('#gPlan').innerHTML = !bad.length ? '<p class="g-none">まちがえた問題を押すと × になり、対策プリントの中身がここに出ます。</p>'
+    : `<h4>対策プリントの中身</h4><ul>${R.groups.map(g => `<li><b>${esc(g.name)}</b><small>${g.total}問中${g.wrong}問まちがい</small><span class="g-flow">${g.nBase ? `<i>基礎</i>${esc(g.base)} ${g.nBase}問 → ` : ''}<i>同じ型</i>${g.nSame}問${g.why === 'care' ? '（ほかはできているので、同じ型だけ）' : g.why === 'baseok' ? '（基礎はできているので、同じ型だけ）' : ''}</span></li>`).join('')}</ul>${R.rest ? `<p class="g-none">ほかに${R.rest}種類あります。問題数をふやすと入ります。</p>` : ''}`;
+  $('#gGo').disabled = !bad.length;
+  $('#gGo').textContent = bad.length ? `対策プリントを作る（${R.list.length}問）` : '対策プリントを作る';
+}
+$('#btnGrade').addEventListener('click', () => openGrade(''));
+$('#gOpen').addEventListener('click', () => { const c = codeIn($('#gCode').value); if (c) openGrade(c); else $('#gErr').textContent = 'コードを入れてください'; });
+$('#gCode').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('#gOpen').click(); } });
+$('#gRecent').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (b) openGrade(b.dataset.c); });
+$('#gList').addEventListener('click', (e) => {
+  const b = e.target.closest('.gi'); if (!b) return;
+  const i = +b.dataset.i; if (!G.bad.delete(i)) G.bad.add(i);
+  renderMarks(); history.replaceState(null, '', gradeHash());
+});
+$('#gReset').addEventListener('click', () => { G.bad.clear(); renderMarks(); history.replaceState(null, '', gradeHash()); $('#gBody').scrollTop = 0; });
+$('#gAns').addEventListener('change', (e) => { state.gradeAns = e.target.checked; save(); renderMarks(); });
+$('#gNum').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { G.n = +b.dataset.n; renderMarks(); } });
+$('#gOther').addEventListener('click', () => openGrade(''));
+$('#gClose').addEventListener('click', () => $('#dlgGrade').close());
+$('#dlgGrade').addEventListener('close', () => { history.replaceState(null, '', '#' + shareHash()); });
+$('#gGo').addEventListener('click', () => {
+  if (!G || !G.R.list.length) return;
+  const R = G.R, nb = R.groups.reduce((s, g) => s + g.nBase, 0);
+  snap();
+  state.retry = R.list; state.intOnly = G.src.intOnly;
+  state.remedy = { tips: R.tips, note: `${G.bad.size}問のまちがい → ${nb ? `基礎${nb}問＋` : ''}同じ型${R.list.length - nb}問`, from: { code: G.code, bad: [...G.bad] } };
+  state.seed = newSeed(); state.ver = RULE_VER; state.variant = 0; state.rerolls = {}; state.view = 'q'; state.showAns = false;
+  state.title = '対策プリント'; setPaper({}); settleTitle(state.ptitle, false);
+  $('#dlgGrade').close();
+  update();
+  if (window.innerWidth <= 900) $('#preview').scrollIntoView({ block: 'start' }); else window.scrollTo({ top: 0 });
+  toast(`対策プリントを作りました（${R.list.length}問）${dropNote()}`);
+});
+$('#btnBackGrade').addEventListener('click', () => { const f = state.remedy && state.remedy.from; if (f) openGrade(f.code, f.bad); });
 
 /* おすすめセット */
 let presetGrade = null, presetCat = '';
@@ -1312,7 +1417,8 @@ function applyHash() {
   if (!parsed) return false;
   Object.assign(state, parsed);
   if (p.has('t')) state.title = p.get('t');
-  if (!state.retry) state.title = state.title === '苦手克服プリント' ? '計算プリント' : state.title.replace(/（(再練習|類題)）$/, '');
+  state.remedy = state.retry && p.has('rm') ? { tips: p.get('rm').split('_').filter(r => stepFromRef(r)).slice(0, 3) } : null;
+  if (!state.retry) state.title = ['苦手克服プリント', '対策プリント'].includes(state.title) ? '計算プリント' : state.title.replace(/（(再練習|類題)）$/, '');
   if (p.has('col')) state.cols = p.get('col') === '2' ? 2 : 1;
   if (['a', 'b', 'd', 's', 'm', 'l'].includes(p.get('sp'))) state.space = p.get('sp');
   if (p.has('sc')) state.score = p.get('sc') === '1';
@@ -1328,6 +1434,7 @@ function applyHash() {
   return true;
 }
 window.addEventListener('hashchange', () => {
+  if (gradeFromHash()) return;
   if (location.hash.slice(1) === shareHash()) return;
   if (applyHash()) update();
 });
@@ -1347,5 +1454,4 @@ window.addEventListener('keydown', (e) => {
 });
 
 if (!PRACTICE) $('#viewTabs .ptab').remove();
-applyHash();
-update();
+{ const g = location.hash; applyHash(); update(); gradeFromHash(g); }

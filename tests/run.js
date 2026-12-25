@@ -11,7 +11,7 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
-const FILES = ['math', 'expr', 'units', 'drills', 'elem', 'elem2', 'graph', 'wordfig', 'word', 'geomfig', 'geom', 'proof', 'basic', 'data', 'func', 'draw', 'grade', 'code', 'presets', 'steps'];
+const FILES = ['math', 'expr', 'units', 'drills', 'elem', 'elem2', 'graph', 'wordfig', 'word', 'geomfig', 'geom', 'proof', 'basic', 'data', 'func', 'draw', 'grade', 'code', 'presets', 'steps', 'qr', 'remedy'];
 const args = process.argv.slice(2);
 const FULL = args.includes('--full');
 const UPDATE = args.includes('--update');
@@ -22,9 +22,9 @@ const N = FULL ? 150 : 25;
 const ctx = { console };
 vm.createContext(ctx);
 const src = FILES.map(f => fs.readFileSync(path.join(ROOT, 'js', f + '.js'), 'utf8')).join('\n;\n') +
-  '\n;Object.assign(this, { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, tnList, syncTn, scaleTn, stepCount, typeBit, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput });';
+  '\n;Object.assign(this, { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, tnList, syncTn, scaleTn, stepCount, typeBit, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput, qrMatrix, qrMul, QR_EC, QR_MASK, qrCodewords, buildRemedy, baseOf, preSlots, PRE_TYPE, PRE_UNIT, slotKey, stepOfSlot });';
 vm.runInContext(src, ctx, { filename: 'app-scripts.js' });
-const { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, tnList, syncTn, scaleTn, stepCount, typeBit, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput } = ctx;
+const { UNITS, UNIT_BY_ID, makeProblem, gradeAnswer, previewAnswer, drillDefaults, toCode, fromCode, buildSlots, tnList, syncTn, scaleTn, stepCount, typeBit, buildProblems, fullMask, MAX_TOTAL, RULE_VER, PRESETS, presetState, PRESET_CATS, presetCats, STEPS, stepState, stepExample, stepFromRef, CHAPTERS, parseExpr, tokenize, evalAll, normInput, qrMatrix, qrMul, QR_EC, QR_MASK, qrCodewords, buildRemedy, baseOf, preSlots, PRE_TYPE, PRE_UNIT, slotKey, stepOfSlot } = ctx;
 
 /* ---------- 結果の記録 ---------- */
 const results = [];
@@ -275,6 +275,66 @@ for (const [level, lo, hi] of [['L', 1, 2], ['H', 2, 3], ['J', 1, 3]]) for (let 
   const u = UNIT_BY_ID.A, st = { ...baseState(), level: 'L', counts: { A: 10 }, types: { A: 1 << typeBit(u, 2, 0) } };
   check(buildSlots(st).every(s => s.l === 2 && s.t === 0), '選んでいない型が出ます');
   const a = { ...baseState(), level: 'L', counts: { A: 6 }, tn: { A: { '1-0': 3, '2-0': 3 } } }; check(!syncTn(a).length && a.tn.A, 'LV1＋2 で型ごとの指定が消えます');
+}
+
+/* ---------- 採点用のQR ---------- */
+section('QRコード');
+{
+  /** 行列を読みもどす（位置の決まった模様を、同じ大きさの別の文字のQRとは比べず、規格どおりに計算して外す） */
+  const read = (m) => {
+    const n = m.length, v = (n - 17) / 4, bit = (x, y) => (m[y][x] ? 1 : 0);
+    let f = 0; for (let i = 0; i <= 5; i++) f |= bit(8, i) << i; f |= bit(8, 7) << 6 | bit(8, 8) << 7 | bit(7, 8) << 8; for (let i = 9; i < 15; i++) f |= bit(14 - i, 8) << i;
+    let g = 0; for (let i = 0; i < 8; i++) g |= bit(n - 1 - i, 8) << i; for (let i = 8; i < 15; i++) g |= bit(8, n - 15 + i) << i;
+    check(f === g, 'QR：形式の情報が2か所でちがいます');
+    const d = (f ^ 0x5412) >> 10, ec = d >> 3 === 1 ? 'L' : 'M', mask = QR_MASK[d & 7];
+    const na = v === 1 ? 0 : Math.floor(v / 7) + 2, st = na ? Math.ceil((n - 13) / (na * 2 - 2)) * 2 : 0, al = na ? [6, ...Array.from({ length: na - 1 }, (_, i) => n - 7 - st * (na - 2 - i))] : [];
+    const isFn = (x, y) => x === 6 || y === 6 || (x < 9 && y < 9) || (x >= n - 8 && y < 9) || (x < 9 && y >= n - 8) || (v >= 7 && ((x >= n - 11 && y < 6) || (y >= n - 11 && x < 6)))
+      || al.some((a, i) => al.some((b, j) => !((i === 0 && j === 0) || (i === 0 && j === na - 1) || (i === na - 1 && j === 0)) && Math.abs(a - x) <= 2 && Math.abs(b - y) <= 2));
+    const bits = [];
+    for (let r = n - 1, up = true; r > 0; r -= 2, up = !up) { if (r === 6) r = 5; for (let k = 0; k < n; k++) for (const x of [r, r - 1]) { const y = up ? n - 1 - k : k; if (!isFn(x, y)) bits.push(bit(x, y) ^ (mask(x, y) === 0 ? 1 : 0)); } }
+    const total = qrCodewords(v), all = Array.from({ length: total }, (_, i) => parseInt(bits.slice(i * 8, i * 8 + 8).join(''), 2)), nb = QR_EC[ec].blk[v - 1], el = QR_EC[ec].len[v - 1];
+    const dl = total - nb * el, sh = Math.floor(dl / nb), long = dl % nb, B = Array.from({ length: nb }, () => []); let k = 0;
+    for (let i = 0; i <= sh; i++) for (let b = 0; b < nb; b++) if (i < sh || b >= nb - long) B[b].push(all[k++]);
+    const D = B.flat(); for (let i = 0; i < el; i++) for (let b = 0; b < nb; b++) B[b].push(all[k++]);
+    // 誤り訂正：生成多項式の根を入れると、どのブロックも0になる
+    check(B.every(b => { let a = 1; for (let i = 0; i < el; i++) { if (b.reduce((s, c) => qrMul(s, a) ^ c, 0)) return false; a = qrMul(a, 2); } return true; }), 'QR：誤り訂正が合いません（型番' + v + ec + '）');
+    const S = D.map(x => x.toString(2).padStart(8, '0')).join(''), lb = v < 10 ? 8 : 16, len = parseInt(S.slice(4, 4 + lb), 2);
+    return S.slice(0, 4) === '0100' ? Array.from({ length: len }, (_, i) => String.fromCharCode(parseInt(S.slice(4 + lb + i * 8, 12 + lb + i * 8), 2))).join('') : '';
+  };
+  const base = 'https://sk8eralpha0-wq.github.io/keisan-print-maker/#g=';
+  for (let n = 1; n <= 600; n += n < 120 ? 3 : 17) { const t = (base + '1TGA-A5.B5_*~,'.repeat(50)).slice(0, n); check(read(qrMatrix(t)) === t, 'QR：' + n + '文字が読みもどせません'); }
+  check(qrMatrix('a'.repeat(2000)) === null, 'QR：長すぎる文字で null になりません');
+}
+
+/* ---------- 対策プリント ---------- */
+section('対策プリント');
+{
+  for (const [id, m] of Object.entries(PRE_TYPE)) { const u = UNIT_BY_ID[id], all = [1, 2, 3].flatMap(l => u.types[l]); for (const [k, v] of Object.entries(m)) { check(k === '*' || all.includes(k), id + '：型「' + k + '」がありません'); if (v !== '-') check(preSlots(id, v).every(p => p && !(p.u === id && u.types[p.l][p.t] === k)), id + '：もどる先「' + v + '」がありません'); } }
+  for (const [a, b] of Object.entries(PRE_UNIT)) check(UNIT_BY_ID[a] && UNIT_BY_ID[b] && !UNIT_BY_ID[b].drill, 'もどる単元 ' + a + '→' + b);
+  for (const u of UNITS) if (!u.drill) for (const l of [1, 2, 3]) u.types[l].forEach((name, t) => {
+    const s = { u: u.id, l, t, cfg: null }, tag = u.id + ' LV' + l + ' ' + name;
+    const R = buildRemedy([s], [0], 10, 7), k = slotKey(s);
+    check(R.list.length === 10 && R.list.some(x => slotKey(x) === k), tag + '：10問になりません');
+    const g = R.groups[0]; check(g.nBase + g.nSame === 10 && (g.nBase === 0) === !g.base, tag + '：内訳が合いません');
+    check(R.list.slice(0, g.nBase).every(x => slotKey(x) !== k && (x.u !== u.id || x.l <= l)) && R.list.slice(g.nBase).every(x => slotKey(x) === k), tag + '：基礎→同じ型の順になりません');
+    const st = { ...baseState(), retry: R.list, seed: 99 }, code = toCode(st), back = fromCode(code);
+    check(back && JSON.stringify(back.retry.map(slotKey)) === JSON.stringify(R.list.map(slotKey)), tag + '：コードにすると問題がかわります ' + code);
+    check(buildProblems(st).every(p => p.form !== 'none'), tag + '：問題が作れません');
+  });
+  const S = (u, l, t) => ({ u, l, t, cfg: null }), rnd = lcg(5), A = UNIT_BY_ID.C;
+  const care = buildRemedy([S('C', 2, 0), S('C', 2, 0), S('C', 2, 0), S('C', 2, 0)], [1]); check(care.groups[0].why === 'care' && care.groups[0].nBase === 0, '1問だけのまちがいで、基礎にもどります');
+  const b0 = baseOf(S('C', 2, 0)).make(4, { int: () => 5, shuffle: a => a }); const ok = buildRemedy([S('C', 2, 0), ...b0], [0]); check(ok.groups[0].why === 'baseok' && ok.list.every(x => slotKey(x) === slotKey(S('C', 2, 0))), '基礎ができているのに、もどります');
+  check(!buildRemedy([S('C', 1, 0)], []).list.length, '全問正解なのに問題が出ます');
+  for (let k = 0; k < 300; k++) { // いろいろなプリントで、問題数・コード・ポイント
+    const st = { ...baseState(), level: ['1', '2', '3', 'M', 'L'][k % 5], seed: 1 + k * 31 }; for (let i = 0; i < 1 + k % 4; i++) st.counts[UNITS[Math.floor(rnd() * UNITS.length)].id] = 3 + Math.floor(rnd() * 8);
+    const ss = buildSlots(st), bad = ss.map((_, i) => i).filter(() => rnd() < [0.1, 0.4, 0.9][k % 3]); if (!bad.length) bad.push(0);
+    const n = [0, 10, 20, 30][k % 4], R = buildRemedy(ss, bad, n, k + 1), sum = R.groups.reduce((a, g) => a + g.nBase + g.nSame, 0), kinds = new Set(bad.map(i => slotKey(ss[i]))).size;
+    check(R.list.length === sum && (n ? sum === n : [10, 20, 30].includes(sum)) && R.groups.length + R.rest === kinds, toCode(st) + '：対策の問題数が合いません（' + sum + '）');
+    check(R.list.every(x => UNIT_BY_ID[x.u].drill || UNIT_BY_ID[x.u].types[x.l][x.t] !== undefined) && R.tips.length <= 3 && R.tips.every(r => stepFromRef(r)), toCode(st) + '：対策の中身');
+    const r2 = { ...baseState(), retry: R.list, seed: 5 + k }, code = toCode(r2), back = fromCode(code);
+    check(back && JSON.stringify(buildProblems({ ...r2, ...back }).map(p => p.q)) === JSON.stringify(buildProblems(r2).map(p => p.q)), code + '：対策プリントのコードで同じ問題になりません');
+    check(qrMatrix('https://sk8eralpha0-wq.github.io/keisan-print-maker/#g=' + code), code + '：QRに入りません');
+  }
 }
 
 /* ---------- 文章題のヒント ---------- */
