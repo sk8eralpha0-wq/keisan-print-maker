@@ -355,7 +355,7 @@ function renderSheets() {
   $('#cntE').textContent = cnt('e') + '枚';
   if (PRACTICE) $('#cntP').textContent = problems.length + '問';
   $('#mTotal').textContent = problems.length;
-  $('#mGo').disabled = !problems.length;
+  $('#mGo').disabled = !problems.length; mGoLabel();
   $('#codeText').textContent = toCode(state);
   const sp = spaceFor(problems), per = sp.rows * state.cols;
   const sheets = Math.ceil(Math.max(problems.length, 1) / per);
@@ -963,7 +963,11 @@ $('#optMeta').addEventListener('change', (e) => { state.meta = e.target.checked;
 $('#optQr').addEventListener('change', (e) => { state.qr = e.target.checked; update({ panel: false }); });
 $('#btnUndo').addEventListener('click', undo);
 /* スマホ：下のバーで設定とプリントを行き来する */
-$('#mGo').addEventListener('click', () => $('#preview').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+$('#mGo').addEventListener('click', () => { if (seeing()) openPrint(); else $('#preview').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+/** プリントが画面に見えているか。見えているあいだは、下のボタンを「印刷」にする */
+const seeing = () => $('#sets').getBoundingClientRect().top < window.innerHeight * .6;
+const mGoLabel = () => { const t = seeing() ? '🖨 印刷する' : 'プリントを見る ↓'; if ($('#mGo').textContent !== t) $('#mGo').textContent = t; };
+for (const ev of ['scroll', 'resize']) window.addEventListener(ev, mGoLabel, { passive: true });
 $('#mSet').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 $('#btnPaper').addEventListener('click', () => {
   const c = $('#paperCard'); c.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1120,20 +1124,28 @@ function ansGuard() {
   $('#pGo').textContent = !on ? '印刷画面を開く' : $('#dlgPrint input[name="pAns"]:checked').value === 'off' ? '答えを消して印刷画面を開く' : '答え入りで印刷画面を開く';
 }
 $('#dlgPrint').addEventListener('change', ansGuard);
-$('#btnPrint').addEventListener('click', () => {
+$('#btnPrint').addEventListener('click', () => openPrint());
+/** 印刷する内容をきく。made：いま作ったプリントの知らせ（対策プリントを作った直後） */
+function openPrint(made) {
+  $('#pMade').hidden = !made; $('#pMade').textContent = made || ''; $('#pNo').textContent = made ? 'プリントを見る' : 'やめる';
   $('#pQ').checked = state.print.q; $('#pA').checked = state.print.a; $('#pE').checked = state.print.e;
   for (const k of ['q', 'a', 'e']) $(`#p${k.toUpperCase()}n`).textContent = $(`.set[data-set="${k}"]`).querySelectorAll('.page').length + '枚';
   $('#dlgPrint input[name="pAns"][value="off"]').checked = true;
   ansGuard();
   $('#dlgPrint').showModal();
-});
-$('#dlgPrint').addEventListener('close', () => {
-  if ($('#dlgPrint').returnValue !== 'ok') return;
+}
+// 印刷は、ボタンを押したその場で呼ぶ。iPhone の Safari は、それでも2回目から「自動的に印刷することは禁止」と確認を出す
+// （アプリからは消せない。「許可」で進めることを、印刷する内容の画面に書いている）
+$('#pGo').addEventListener('click', (e) => {
+  e.preventDefault(); $('#dlgPrint').close();
   state.print = { q: $('#pQ').checked, a: $('#pA').checked, e: $('#pE').checked };
   if (!state.print.q && !state.print.a && !state.print.e) { toast('印刷する内容を選んでください'); return; }
   if (state.showAns && state.print.q && $('#dlgPrint input[name="pAns"]:checked').value === 'off') { state.showAns = false; $('#optAns').checked = false; }
   applyViewAndPrint(); save(); recordHist();
-  setTimeout(() => window.print(), 50);
+  // iPhone は、印刷用の形に組み直すときに画面の位置がずれる。閉じたら元の場所にもどす
+  const y = window.scrollY, back = () => { if (Math.abs(window.scrollY - y) > 4) window.scrollTo({ top: y, behavior: 'instant' }); };
+  window.addEventListener('afterprint', () => { back(); setTimeout(back, 300); }, { once: true });
+  window.print();
 });
 
 /* 再練習 */
@@ -1252,7 +1264,7 @@ $('#gGo').addEventListener('click', () => {
   $('#dlgGrade').close();
   update();
   if (window.innerWidth <= 900) $('#preview').scrollIntoView({ block: 'start' }); else window.scrollTo({ top: 0 });
-  toast(`対策プリントを作りました（${R.list.length}問）${dropNote()}`);
+  openPrint(`対策プリントを作りました（${R.list.length}問）${dropNote()}`);
 });
 $('#btnBackGrade').addEventListener('click', () => { const f = state.remedy && state.remedy.from; if (f) openGrade(f.code, f.bad); });
 
@@ -1453,5 +1465,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+// iPhone・iPad（iPad は Mac と名のるので、タッチの数でも見分ける）
+if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1)) document.documentElement.classList.add('ios');
 if (!PRACTICE) $('#viewTabs .ptab').remove();
 { const g = location.hash; applyHash(); update(); gradeFromHash(g); }

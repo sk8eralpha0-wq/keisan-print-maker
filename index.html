@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="計算プリント">
-  <link rel="stylesheet" href="css/style.css?v=2026122817">
+  <link rel="stylesheet" href="css/style.css?v=2026122820">
 </head>
 <body>
   <header class="topbar no-print">
@@ -222,6 +222,7 @@
   <dialog id="dlgPrint" class="dlg">
     <form method="dialog">
       <h3>印刷する内容</h3>
+      <p class="p-made" id="pMade" hidden></p>
       <div class="checks">
         <label><input type="checkbox" id="pQ"> 問題 <small id="pQn"></small></label>
         <label><input type="checkbox" id="pA"> 解答 <small id="pAn"></small></label>
@@ -234,9 +235,10 @@
           <label><input type="radio" name="pAns" value="on"> 答え入りのまま印刷する<small>先生の採点用</small></label>
         </div>
       </div>
-      <p class="hint">印刷画面では <b>用紙 A4・倍率 100%・ヘッダーとフッターはオフ</b> にしてください（余白は「なし」か「デフォルト」）。PDFにするときは、送信先（プリンター）で「PDFに保存」を選びます。</p>
+      <p class="hint ios-only">PDFにするときは、印刷画面の上にある<b>共有ボタン</b>から「“ファイル”に保存」を選びます。<br>「自動的に印刷することは禁止されています」と出たら、<b>「許可」</b>を押すと進めます。<br>印刷画面が開かないときは、このページを<b>Safari</b>で開いてください（LINEなどのアプリの中では、開かないことがあります）。</p>
+      <p class="hint not-ios">印刷画面では <b>用紙 A4・倍率 100%・ヘッダーとフッターはオフ</b> にしてください（余白は「なし」か「デフォルト」）。PDFにするときは、送信先（プリンター）で「PDFに保存」を選びます。</p>
       <div class="dlg-actions">
-        <button value="cancel" class="btn ghost">やめる</button>
+        <button id="pNo" value="cancel" class="btn ghost">やめる</button>
         <button id="pGo" value="ok" class="btn primary">印刷画面を開く</button>
       </div>
     </form>
@@ -264,29 +266,29 @@
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
-  <script src="js/math.js?v=2026122817"></script>
-  <script src="js/expr.js?v=2026122817"></script>
-  <script src="js/units.js?v=2026122817"></script>
-  <script src="js/drills.js?v=2026122817"></script>
-  <script src="js/elem.js?v=2026122817"></script>
-  <script src="js/elem2.js?v=2026122817"></script>
-  <script src="js/graph.js?v=2026122817"></script>
-  <script src="js/wordfig.js?v=2026122817"></script>
-  <script src="js/word.js?v=2026122817"></script>
-  <script src="js/geomfig.js?v=2026122817"></script>
-  <script src="js/geom.js?v=2026122817"></script>
-  <script src="js/proof.js?v=2026122817"></script>
-  <script src="js/basic.js?v=2026122817"></script>
-  <script src="js/data.js?v=2026122817"></script>
-  <script src="js/func.js?v=2026122817"></script>
-  <script src="js/draw.js?v=2026122817"></script>
-  <script src="js/grade.js?v=2026122817"></script>
-  <script src="js/code.js?v=2026122817"></script>
-  <script src="js/presets.js?v=2026122817"></script>
-  <script src="js/steps.js?v=2026122817"></script>
-  <script src="js/qr.js?v=2026122817"></script>
-  <script src="js/remedy.js?v=2026122817"></script>
-  <script src="js/app.js?v=2026122817"></script>
+  <script src="js/math.js?v=2026122820"></script>
+  <script src="js/expr.js?v=2026122820"></script>
+  <script src="js/units.js?v=2026122820"></script>
+  <script src="js/drills.js?v=2026122820"></script>
+  <script src="js/elem.js?v=2026122820"></script>
+  <script src="js/elem2.js?v=2026122820"></script>
+  <script src="js/graph.js?v=2026122820"></script>
+  <script src="js/wordfig.js?v=2026122820"></script>
+  <script src="js/word.js?v=2026122820"></script>
+  <script src="js/geomfig.js?v=2026122820"></script>
+  <script src="js/geom.js?v=2026122820"></script>
+  <script src="js/proof.js?v=2026122820"></script>
+  <script src="js/basic.js?v=2026122820"></script>
+  <script src="js/data.js?v=2026122820"></script>
+  <script src="js/func.js?v=2026122820"></script>
+  <script src="js/draw.js?v=2026122820"></script>
+  <script src="js/grade.js?v=2026122820"></script>
+  <script src="js/code.js?v=2026122820"></script>
+  <script src="js/presets.js?v=2026122820"></script>
+  <script src="js/steps.js?v=2026122820"></script>
+  <script src="js/qr.js?v=2026122820"></script>
+  <script src="js/remedy.js?v=2026122820"></script>
+  <script src="js/app.js?v=2026122820"></script>
   <script>
     // アプリとしてインストールでき、ネットがなくても開けるようにする（https か localhost のときだけ）
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {

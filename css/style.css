@@ -376,6 +376,10 @@ i { font-style: italic; }
   .page-wrap { width: auto; height: auto; }
   .page { transform: none; box-shadow: none; height: 296mm; break-after: page; page-break-after: always; }
   .page.lastp { break-after: auto; page-break-after: auto; }
+  /* iPhone・iPad は余白を0にできず、そのままだと下がはみ出して白紙が1枚ずつはさまる。用紙ごと少し縮めて1枚におさめる */
+  .ios .page-wrap { width: 210mm; height: calc(297mm * var(--ios)); overflow: hidden; break-after: page; page-break-after: always; break-inside: avoid; }
+  .ios .page-wrap:has(.lastp) { break-after: auto; page-break-after: auto; }
+  .ios .page { height: 297mm; transform: scale(var(--ios)); transform-origin: 50% 0; break-after: auto; page-break-after: auto; }
   .prob.flash { animation: none; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
@@ -576,6 +580,9 @@ body.is-empty #btnUndo, body.is-empty #btnPaper { visibility: visible; }
 .hnone { color: var(--muted); font-size: 12px; padding: 6px 0; border: 0 !important; }
 
 /* ---------- スマホの下のバー・ツールバーの文字 ---------- */
+:root { --ios: .94; }
+.ios-only, .ios .not-ios { display: none; } .ios .ios-only { display: block; }
+.p-made { margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); font-size: 13.5px; }
 .mbar { display: none; }
 @media (max-width: 1499px) { .pv-toolbar .lg { display: none; } }
 @media (max-width: 900px) {
